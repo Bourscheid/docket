@@ -26,12 +26,18 @@ Planner/
       Sants viewing.md
 ```
 
-## Views
+## Screens
 
-- **Today** — tasks dated today, sub-tasks nested. If nothing is dated today, shows unfinished tasks from earlier days.
-- **Capture** — quick entry of unscheduled tasks, plus the list of unscheduled tasks.
+Docket opens full screen and hides the rest of Obsidian. A bottom toolbar switches screens:
 
-Each row has a checkbox, a date field to schedule, and **+** to add a sub-task.
+- **Week**: today expanded with its tasks, the following days as rows (tap to expand). If nothing is dated today, today lists unfinished tasks from earlier days. "Add a new task…" under a day creates a task dated that day.
+- **Capture**: quick entry of unscheduled tasks, plus the list of unscheduled tasks.
+- **Settings**: planner folder and how many days to list.
+- **Obsidian**: shows Obsidian's interface again. Tapping Week or Capture goes back to full screen.
+
+Tap a task's checkbox to complete it, its name to open the note, and **⋯** to schedule, unschedule or add a sub-task.
+
+Font: Barlow (SIL Open Font License 1.1, see `FONT-LICENSE.txt`).
 
 ## Install with BRAT
 

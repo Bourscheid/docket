@@ -11,23 +11,25 @@
  *        Planner/Visit flats/Sants viewing.md <- a sub-task
  *    Adding a sub-task to a plain task file turns it into such a folder.
  *
- * Views
- *  - Today:   tasks dated today, sub-tasks nested. If nothing is dated today,
- *             shows unfinished tasks from earlier days instead.
+ * UI: one full-screen view with a bottom toolbar (Week · Capture · Settings · Obsidian).
+ *  - Week:    today expanded, the following days as rows that expand on tap.
+ *             If nothing is dated today, today shows unfinished tasks from earlier days.
  *  - Capture: fast entry of unscheduled tasks + the list of unscheduled ones.
+ *  While Docket is the active view, the rest of Obsidian's interface is hidden;
+ *  the "Obsidian" toolbar button brings it back.
  *
  * Plain JavaScript, Obsidian API only (no Node/Electron), so it runs on iPhone/iPad.
  */
 
 const obsidian = require('obsidian');
 const {
-  Plugin, ItemView, PluginSettingTab, Setting, Modal, TFile, TFolder, Notice,
+  Plugin, ItemView, PluginSettingTab, Setting, Modal, Menu, TFile, TFolder, Notice,
   normalizePath, setIcon,
 } = obsidian;
 
-const VIEW_DAY = 'md-planner-day';
-const VIEW_CAPTURE = 'md-planner-capture';
-const DEFAULT_SETTINGS = { rootFolder: 'Planner' };
+const VIEW_TYPE = 'docket-app';
+const FOCUS_CLASS = 'docket-focus';
+const DEFAULT_SETTINGS = { rootFolder: 'Planner', daysAhead: 6 };
 
 /* ---------- pure helpers (no Obsidian UI) ---------- */
 
@@ -36,6 +38,11 @@ function pad(n) { return String(n).padStart(2, '0'); }
 function todayStr(now) {
   const d = now || new Date();
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function addDays(day, n) {
+  const [y, m, d] = day.split('-').map(Number);
+  return todayStr(new Date(y, m - 1, d + n));
 }
 
 function normDate(v) {
@@ -107,8 +114,12 @@ function pick(nodes, pred, skip, trail) {
   return out;
 }
 
+function selectForDate(tree, day) {
+  return pick(tree, (n) => n.date === day, null, []);
+}
+
 function selectForDay(tree, day) {
-  const scheduled = pick(tree, (n) => n.date === day, null, []);
+  const scheduled = selectForDate(tree, day);
   if (scheduled.length) return { mode: 'today', items: scheduled };
   const overdue = pick(tree, (n) => !n.done && !!n.date && n.date < day, null, []);
   return { mode: 'overdue', items: overdue };
@@ -120,7 +131,12 @@ function selectUnscheduled(tree) {
   return pick(tree, (n) => !n.date && !n.done, (n) => !!n.date || n.done, []);
 }
 
-/* ---------- modal for naming a sub-task ---------- */
+function fmt(day, pattern) {
+  const m = obsidian.moment;
+  return m ? m(day, 'YYYY-MM-DD').format(pattern) : day;
+}
+
+/* ---------- modals ---------- */
 
 class NameModal extends Modal {
   constructor(app, title, onSubmit) {
@@ -130,9 +146,9 @@ class NameModal extends Modal {
   }
   onOpen() {
     const { contentEl } = this;
-    contentEl.addClass('mdp-modal');
+    contentEl.addClass('docket-modal');
     contentEl.createEl('h3', { text: this.titleText });
-    const input = contentEl.createEl('input', { type: 'text', cls: 'mdp-input' });
+    const input = contentEl.createEl('input', { type: 'text', cls: 'docket-modal-input' });
     input.placeholder = 'Task name';
     const btn = contentEl.createEl('button', { text: 'Add', cls: 'mod-cta' });
     const submit = () => {
@@ -147,138 +163,240 @@ class NameModal extends Modal {
   onClose() { this.contentEl.empty(); }
 }
 
-/* ---------- views ---------- */
+class DateModal extends Modal {
+  constructor(app, title, value, onSubmit) {
+    super(app);
+    this.titleText = title;
+    this.value = value;
+    this.onSubmit = onSubmit;
+  }
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.addClass('docket-modal');
+    contentEl.createEl('h3', { text: this.titleText });
+    const input = contentEl.createEl('input', { type: 'date', cls: 'docket-modal-input' });
+    input.value = this.value || todayStr();
+    const row = contentEl.createDiv({ cls: 'docket-modal-buttons' });
+    const save = row.createEl('button', { text: 'Save', cls: 'mod-cta' });
+    save.onclick = () => { const v = input.value; this.close(); if (v) this.onSubmit(v); };
+  }
+  onClose() { this.contentEl.empty(); }
+}
 
-class BasePlannerView extends ItemView {
+/* ---------- the app view ---------- */
+
+const TOOLS = [
+  { id: 'week', icon: 'calendar-days', label: 'Week' },
+  { id: 'capture', icon: 'inbox', label: 'Capture' },
+  { id: 'settings', icon: 'settings', label: 'Settings' },
+  { id: 'exit', icon: 'log-out', label: 'Obsidian' },
+];
+
+class DocketView extends ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
+    this.mode = 'week';
+    this.expanded = new Set(); // days (other than today) the user opened
+    this.lists = [];
+    this.dateEls = [];
   }
 
-  renderRow(container, item, depth) {
-    const { node, trail } = item;
-    const plugin = this.plugin;
-    const wrap = container.createDiv({ cls: 'mdp-item' });
-    const row = wrap.createDiv({ cls: 'mdp-row' });
-    row.style.paddingLeft = `${depth * 20}px`;
+  getViewType() { return VIEW_TYPE; }
+  getDisplayText() { return 'Docket'; }
+  getIcon() { return 'calendar-days'; }
 
-    const key = node.file.path;
-    const hasKids = node.children.length > 0;
-    const collapsed = plugin.collapsed.has(key);
+  getState() { return { mode: this.mode }; }
 
-    const toggle = row.createDiv({ cls: 'mdp-toggle' });
-    if (hasKids) {
-      setIcon(toggle, collapsed ? 'chevron-right' : 'chevron-down');
-      toggle.onclick = () => {
-        if (collapsed) plugin.collapsed.delete(key); else plugin.collapsed.add(key);
-        this.renderList();
-      };
-    }
-
-    const cb = row.createEl('input', { type: 'checkbox', cls: 'mdp-check' });
-    cb.checked = node.done;
-    cb.onchange = () => plugin.setDone(node.file, cb.checked);
-
-    const main = row.createDiv({ cls: 'mdp-main' });
-    if (trail && trail.length) main.createDiv({ cls: 'mdp-trail', text: trail.join(' › ') });
-    const title = main.createDiv({ cls: 'mdp-title', text: node.name });
-    if (node.done) title.addClass('is-done');
-    title.onclick = () => this.app.workspace.getLeaf('tab').openFile(node.file);
-
-    const date = row.createEl('input', { type: 'date', cls: 'mdp-date' });
-    date.value = node.date || '';
-    if (!node.date) date.addClass('is-empty');
-    date.onchange = () => plugin.setDate(node.file, date.value || null);
-
-    const add = row.createEl('button', { cls: 'mdp-add clickable-icon' });
-    add.setAttr('aria-label', 'Add sub-task');
-    setIcon(add, 'plus');
-    add.onclick = () => new NameModal(this.app, `Sub-task of “${node.name}”`,
-      (name) => plugin.addSubtask(node, name)).open();
-
-    if (hasKids && !collapsed) {
-      for (const child of node.children) this.renderRow(wrap, { node: child, trail: [] }, depth + 1);
-    }
+  async setState(state, result) {
+    if (state && (state.mode === 'week' || state.mode === 'capture')) this.mode = state.mode;
+    if (this.scrollEl) this.render();
+    return super.setState(state, result);
   }
 
   async onOpen() {
-    this.contentEl.empty();
-    this.contentEl.addClass('mdp-view');
-    this.buildHeader(this.contentEl);
-    this.listEl = this.contentEl.createDiv({ cls: 'mdp-list' });
-    this.renderList();
+    const c = this.contentEl;
+    c.empty();
+    c.addClass('docket-root');
+    this.scrollEl = c.createDiv({ cls: 'docket-scroll' });
+    this.toolbarEl = c.createDiv({ cls: 'docket-toolbar' });
+    this.buildToolbar();
+    this.render();
   }
 
   async onClose() { this.contentEl.empty(); }
-}
 
-class DayView extends BasePlannerView {
-  getViewType() { return VIEW_DAY; }
-  getDisplayText() { return 'Today'; }
-  getIcon() { return 'calendar-check'; }
-
-  buildHeader(el) {
-    this.titleEl = el.createEl('h2', { cls: 'mdp-h' });
-  }
-
-  renderList() {
-    if (!this.listEl) return;
-    const day = todayStr();
-    const m = obsidian.moment ? obsidian.moment() : null;
-    this.titleEl.setText(m ? m.format('dddd, D MMMM') : day);
-    this.lastDay = day;
-
-    this.listEl.empty();
-    const tree = buildTree(this.app, this.plugin.settings.rootFolder);
-    const { mode, items } = selectForDay(tree, day);
-
-    if (mode === 'overdue') {
-      this.listEl.createDiv({
-        cls: 'mdp-note',
-        text: items.length ? 'Nothing scheduled today. Unfinished from earlier:' : 'Nothing for today.',
-      });
+  setMode(mode) {
+    this.plugin.dismissed = false;
+    this.plugin.updateFocus();
+    if (this.mode !== mode) {
+      this.mode = mode;
+      this.render();
+      this.scrollEl.scrollTop = 0;
+      this.app.workspace.requestSaveLayout();
     }
-    for (const item of items) this.renderRow(this.listEl, item, 0);
   }
-}
 
-class CaptureView extends BasePlannerView {
-  getViewType() { return VIEW_CAPTURE; }
-  getDisplayText() { return 'Capture'; }
-  getIcon() { return 'inbox'; }
+  buildToolbar() {
+    this.toolEls = {};
+    for (const t of TOOLS) {
+      const b = this.toolbarEl.createDiv({ cls: 'docket-tool' });
+      b.setAttr('role', 'button');
+      b.setAttr('aria-label', t.label);
+      setIcon(b.createDiv({ cls: 'docket-tool-icon' }), t.icon);
+      b.createDiv({ cls: 'docket-tool-label', text: t.label });
+      b.onclick = () => {
+        if (t.id === 'week' || t.id === 'capture') this.setMode(t.id);
+        else if (t.id === 'settings') this.plugin.openSettings();
+        else this.plugin.exitFocus();
+      };
+      this.toolEls[t.id] = b;
+    }
+  }
 
-  buildHeader(el) {
-    el.createEl('h2', { cls: 'mdp-h', text: 'Capture' });
-    const bar = el.createDiv({ cls: 'mdp-capture' });
-    const input = bar.createEl('input', { type: 'text', cls: 'mdp-input' });
-    input.placeholder = 'New task…';
-    const btn = bar.createEl('button', { text: 'Add', cls: 'mod-cta' });
-    const submit = async () => {
+  /** Full rebuild: structure, inputs and lists. */
+  render() {
+    if (!this.scrollEl) return;
+    for (const [id, el] of Object.entries(this.toolEls)) el.toggleClass('is-active', id === this.mode);
+    this.lastDay = todayStr();
+    this.scrollEl.empty();
+    this.lists = [];
+    this.dateEls = [];
+    if (this.mode === 'capture') this.renderCapture();
+    else this.renderWeek();
+    this.refresh();
+  }
+
+  renderWeek() {
+    const today = this.lastDay;
+    const n = Math.max(0, Math.min(13, Number(this.plugin.settings.daysAhead) || 0));
+    for (let i = 0; i <= n; i++) {
+      const day = addDays(today, i);
+      const isToday = i === 0;
+      const open = isToday || this.expanded.has(day);
+      const block = this.scrollEl.createDiv({ cls: 'docket-day' });
+      if (open) block.addClass('is-open');
+      if (isToday) block.addClass('is-today');
+
+      const name = block.createDiv({ cls: 'docket-day-name', text: fmt(day, 'dddd') });
+      if (!isToday) {
+        name.setAttr('role', 'button');
+        name.onclick = () => {
+          if (this.expanded.has(day)) this.expanded.delete(day); else this.expanded.add(day);
+          this.render();
+        };
+      }
+      if (!open) continue;
+
+      const date = block.createDiv({ cls: 'docket-day-date' });
+      this.dateEls.push({ el: date, day, isToday });
+      const list = block.createDiv({ cls: 'docket-list' });
+      this.lists.push({ el: list, kind: isToday ? 'today' : 'date', day });
+      this.addInput(block, (v) => this.plugin.createTask(this.plugin.settings.rootFolder, v, day));
+    }
+  }
+
+  renderCapture() {
+    const block = this.scrollEl.createDiv({ cls: 'docket-day is-open is-today' });
+    block.createDiv({ cls: 'docket-day-name', text: 'Capture' });
+    block.createDiv({ cls: 'docket-day-date', text: 'Unscheduled' });
+    this.addInput(block, (v) => this.plugin.createTask(this.plugin.settings.rootFolder, v, null), true);
+    const list = block.createDiv({ cls: 'docket-list' });
+    this.lists.push({ el: list, kind: 'capture' });
+  }
+
+  addInput(parent, onAdd, top) {
+    const input = parent.createEl('input', { type: 'text', cls: 'docket-add' });
+    if (top) input.addClass('is-top');
+    input.placeholder = 'Add a new task…';
+    input.setAttr('enterkeyhint', 'done');
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
       const v = input.value;
       if (!sanitizeName(v)) return;
       input.value = '';
-      input.focus();
-      await this.plugin.createTopTask(v);
-    };
-    btn.onclick = submit;
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
-    this.inputEl = input;
-    el.createDiv({ cls: 'mdp-section', text: 'Unscheduled' });
+      onAdd(v);
+    });
+    return input;
   }
 
-  renderList() {
-    if (!this.listEl) return;
-    this.listEl.empty();
+  /** Refill dates and task lists only, so inputs keep focus while typing. */
+  refresh() {
+    if (!this.scrollEl) return;
+    for (const d of this.dateEls) {
+      d.el.setText(d.isToday
+        ? `${fmt(d.day, 'MMMM D, YYYY')} — ${obsidian.moment ? obsidian.moment().format('HH:mm') : ''}`
+        : fmt(d.day, 'MMMM D, YYYY'));
+    }
+    if (!this.lists.length) return;
     const tree = buildTree(this.app, this.plugin.settings.rootFolder);
-    const items = selectUnscheduled(tree);
-    if (!items.length) this.listEl.createDiv({ cls: 'mdp-note', text: 'No unscheduled tasks.' });
-    for (const item of items) this.renderRow(this.listEl, item, 0);
+    for (const l of this.lists) {
+      l.el.empty();
+      let items;
+      if (l.kind === 'capture') {
+        items = selectUnscheduled(tree);
+      } else if (l.kind === 'today') {
+        const r = selectForDay(tree, l.day);
+        items = r.items;
+        if (r.mode === 'overdue' && items.length) {
+          l.el.createDiv({ cls: 'docket-note', text: 'Unfinished from earlier' });
+        }
+      } else {
+        items = selectForDate(tree, l.day);
+      }
+      for (const item of items) this.renderRow(l.el, item.node, 0, item.trail);
+    }
+  }
+
+  renderRow(container, node, depth, trail) {
+    const plugin = this.plugin;
+    const row = container.createDiv({ cls: 'docket-row' });
+    row.style.paddingLeft = `${depth * 28}px`;
+
+    const check = row.createDiv({ cls: 'docket-check' });
+    check.setAttr('role', 'checkbox');
+    check.setAttr('aria-checked', String(node.done));
+    if (node.done) { check.addClass('is-done'); setIcon(check, 'check'); }
+    check.onclick = () => plugin.setDone(node.file, !node.done);
+
+    const main = row.createDiv({ cls: 'docket-main' });
+    if (trail && trail.length) main.createDiv({ cls: 'docket-trail', text: trail.join(' › ') });
+    const title = main.createDiv({ cls: 'docket-title', text: node.name });
+    if (node.done) title.addClass('is-done');
+    main.onclick = () => plugin.openNote(node.file);
+
+    const more = row.createDiv({ cls: 'docket-more' });
+    more.setAttr('role', 'button');
+    more.setAttr('aria-label', 'Task actions');
+    setIcon(more, 'more-horizontal');
+    more.onclick = (evt) => this.showMenu(evt, node);
+
+    for (const child of node.children) this.renderRow(container, child, depth + 1, null);
+  }
+
+  showMenu(evt, node) {
+    const plugin = this.plugin;
+    const menu = new Menu();
+    menu.addItem((i) => i.setTitle(node.date ? 'Change date…' : 'Schedule…').setIcon('calendar')
+      .onClick(() => new DateModal(this.app, node.name, node.date,
+        (v) => plugin.setDate(node.file, v)).open()));
+    if (node.date) {
+      menu.addItem((i) => i.setTitle('Unschedule').setIcon('calendar-x')
+        .onClick(() => plugin.setDate(node.file, null)));
+    }
+    menu.addItem((i) => i.setTitle('Add sub-task…').setIcon('plus')
+      .onClick(() => new NameModal(this.app, `Sub-task of “${node.name}”`,
+        (name) => plugin.addSubtask(node, name)).open()));
+    menu.addItem((i) => i.setTitle('Open note').setIcon('file-text')
+      .onClick(() => plugin.openNote(node.file)));
+    menu.showAtMouseEvent(evt);
   }
 }
 
 /* ---------- settings ---------- */
 
-class PlannerSettingTab extends PluginSettingTab {
+class DocketSettingTab extends PluginSettingTab {
   constructor(app, plugin) { super(app, plugin); this.plugin = plugin; }
   display() {
     const { containerEl } = this;
@@ -292,61 +410,112 @@ class PlannerSettingTab extends PluginSettingTab {
         .onChange(async (v) => {
           this.plugin.settings.rootFolder = normalizePath(v.trim() || 'Planner');
           await this.plugin.saveSettings();
-          this.plugin.refreshViews();
+          this.plugin.refreshViews(true);
+        }));
+    new Setting(containerEl)
+      .setName('Days after today')
+      .setDesc('How many upcoming days the Week screen lists below today (0–13).')
+      .addText((t) => t
+        .setValue(String(this.plugin.settings.daysAhead))
+        .onChange(async (v) => {
+          const n = parseInt(v, 10);
+          if (isNaN(n)) return;
+          this.plugin.settings.daysAhead = Math.max(0, Math.min(13, n));
+          await this.plugin.saveSettings();
+          this.plugin.refreshViews(true);
         }));
   }
 }
 
 /* ---------- plugin ---------- */
 
-class MdPlannerPlugin extends Plugin {
+class DocketPlugin extends Plugin {
   async onload() {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
-    this.collapsed = new Set();
     this.refreshTimer = null;
+    this.dismissed = false;
 
-    this.registerView(VIEW_DAY, (leaf) => new DayView(leaf, this));
-    this.registerView(VIEW_CAPTURE, (leaf) => new CaptureView(leaf, this));
+    this.registerView(VIEW_TYPE, (leaf) => new DocketView(leaf, this));
 
-    this.addRibbonIcon('calendar-check', 'Docket: Today', () => this.activate(VIEW_DAY));
-    this.addRibbonIcon('inbox', 'Docket: Capture', () => this.activate(VIEW_CAPTURE));
-    this.addCommand({ id: 'open-today', name: 'Open Today', callback: () => this.activate(VIEW_DAY) });
-    this.addCommand({ id: 'open-capture', name: 'Open Capture', callback: () => this.activate(VIEW_CAPTURE) });
+    this.addRibbonIcon('calendar-days', 'Open Docket', () => this.openApp('week'));
+    this.addCommand({ id: 'open-week', name: 'Open Week', callback: () => this.openApp('week') });
+    this.addCommand({ id: 'open-capture', name: 'Open Capture', callback: () => this.openApp('capture') });
+    this.addCommand({ id: 'show-obsidian', name: 'Show Obsidian interface', callback: () => this.exitFocus() });
 
-    this.addSettingTab(new PlannerSettingTab(this.app, this));
+    this.addSettingTab(new DocketSettingTab(this.app, this));
 
-    const r = () => this.refreshViews();
+    const r = () => this.refreshViews(false);
     this.registerEvent(this.app.vault.on('create', r));
     this.registerEvent(this.app.vault.on('delete', r));
     this.registerEvent(this.app.vault.on('rename', r));
     this.registerEvent(this.app.metadataCache.on('changed', r));
-    // Roll the Today view over after midnight / when the app comes back.
+    this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.updateFocus()));
+    this.app.workspace.onLayoutReady(() => this.updateFocus());
+
+    // Keep the clock current; rebuild when the day rolls over.
     this.registerInterval(window.setInterval(() => {
-      for (const leaf of this.app.workspace.getLeavesOfType(VIEW_DAY)) {
-        if (leaf.view && leaf.view.lastDay !== todayStr()) leaf.view.renderList();
+      for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+        const v = leaf.view;
+        if (!(v instanceof DocketView)) continue;
+        if (v.lastDay !== todayStr()) v.render(); else v.refresh();
       }
-    }, 60 * 1000));
+    }, 30 * 1000));
+  }
+
+  onunload() {
+    document.body.removeClass(FOCUS_CLASS);
   }
 
   async saveSettings() { await this.saveData(this.settings); }
 
-  async activate(type) {
+  async openApp(mode) {
     const { workspace } = this.app;
-    let leaf = workspace.getLeavesOfType(type)[0];
-    if (!leaf) {
+    this.dismissed = false;
+    let leaf = workspace.getLeavesOfType(VIEW_TYPE)[0];
+    if (leaf) {
+      workspace.revealLeaf(leaf);
+      workspace.setActiveLeaf(leaf, { focus: true });
+      if (leaf.view instanceof DocketView) leaf.view.setMode(mode);
+    } else {
       leaf = workspace.getLeaf('tab');
-      await leaf.setViewState({ type, active: true });
+      await leaf.setViewState({ type: VIEW_TYPE, active: true, state: { mode } });
+      workspace.revealLeaf(leaf);
     }
-    workspace.revealLeaf(leaf);
+    this.updateFocus();
   }
 
-  refreshViews() {
+  updateFocus() {
+    const view = this.app.workspace.getActiveViewOfType(DocketView);
+    document.body.toggleClass(FOCUS_CLASS, !!view && !this.dismissed);
+  }
+
+  exitFocus() {
+    this.dismissed = true;
+    this.updateFocus();
+  }
+
+  openSettings() {
+    const s = this.app.setting;
+    if (s && s.open && s.openTabById) {
+      s.open();
+      s.openTabById(this.manifest.id);
+    } else {
+      new Notice('Open Settings → Docket');
+    }
+  }
+
+  async openNote(file) {
+    this.exitFocus();
+    await this.app.workspace.getLeaf('tab').openFile(file);
+  }
+
+  refreshViews(full) {
     window.clearTimeout(this.refreshTimer);
     this.refreshTimer = window.setTimeout(() => {
-      for (const type of [VIEW_DAY, VIEW_CAPTURE]) {
-        for (const leaf of this.app.workspace.getLeavesOfType(type)) {
-          if (leaf.view && leaf.view.renderList) leaf.view.renderList();
-        }
+      for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+        const v = leaf.view;
+        if (!(v instanceof DocketView)) continue;
+        if (full) v.render(); else v.refresh();
       }
     }, 150);
   }
@@ -368,22 +537,18 @@ class MdPlannerPlugin extends Plugin {
     return base;
   }
 
-  async createTask(folderPath, rawName) {
+  async createTask(folderPath, rawName, date) {
     const name = sanitizeName(rawName);
     if (!name) return null;
     const folder = await this.ensureFolder(folderPath);
     const base = this.uniqueBase(folder, name);
     const path = normalizePath(`${folder}/${base}.md`);
     try {
-      return await this.app.vault.create(path, '---\ndate:\ndone: false\n---\n');
+      return await this.app.vault.create(path, `---\ndate:${date ? ` ${date}` : ''}\ndone: false\n---\n`);
     } catch (e) {
       new Notice(`Couldn't create “${base}”: ${e.message}`);
       return null;
     }
-  }
-
-  createTopTask(rawName) {
-    return this.createTask(this.settings.rootFolder, rawName);
   }
 
   async addSubtask(node, rawName) {
@@ -402,8 +567,7 @@ class MdPlannerPlugin extends Plugin {
         return;
       }
     }
-    this.collapsed.delete(normalizePath(`${folderPath}/${node.name}.md`));
-    await this.createTask(folderPath, rawName);
+    await this.createTask(folderPath, rawName, null);
   }
 
   async setDone(file, done) {
@@ -415,5 +579,7 @@ class MdPlannerPlugin extends Plugin {
   }
 }
 
-module.exports = MdPlannerPlugin;
-module.exports._logic = { normDate, isDone, sanitizeName, buildTree, selectForDay, selectUnscheduled, todayStr };
+module.exports = DocketPlugin;
+module.exports._logic = {
+  normDate, isDone, sanitizeName, buildTree, selectForDay, selectForDate, selectUnscheduled, todayStr, addDays,
+};
