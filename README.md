@@ -41,4 +41,4 @@ Each row has a checkbox, a date field to schedule, and **+** to add a sub-task.
 
 ## Releasing
 
-Bump `version` in `manifest.json` (and `versions.json`), commit, then push a tag with the same version (e.g. `0.1.1`). The workflow publishes the release BRAT installs from.
+Bump `version` in `manifest.json` (and add it to `versions.json`) and push to `main`. The workflow publishes a release for any version that does not have one yet.
