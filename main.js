@@ -186,8 +186,8 @@ class DateModal extends Modal {
 /* ---------- the app view ---------- */
 
 const TOOLS = [
-  { id: 'week', icon: 'calendar-days', label: 'Week' },
   { id: 'capture', icon: 'inbox', label: 'Capture' },
+  { id: 'week', icon: 'calendar-days', label: 'Week' },
   { id: 'settings', icon: 'settings', label: 'Settings' },
   { id: 'exit', icon: 'log-out', label: 'Obsidian' },
 ];
@@ -443,6 +443,13 @@ class DocketPlugin extends Plugin {
     this.addCommand({ id: 'show-obsidian', name: 'Show Obsidian interface', callback: () => this.exitFocus() });
 
     this.addSettingTab(new DocketSettingTab(this.app, this));
+
+    // Launch link for Home Screen shortcuts: obsidian://docket  or  obsidian://docket?mode=capture
+    this.registerObsidianProtocolHandler('docket', (params) => {
+      const mode = params && params.mode === 'capture' ? 'capture' : 'week';
+      const go = () => this.openApp(mode);
+      if (this.app.workspace.layoutReady) go(); else this.app.workspace.onLayoutReady(go);
+    });
 
     const r = () => this.refreshViews(false);
     this.registerEvent(this.app.vault.on('create', r));

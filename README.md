@@ -39,6 +39,15 @@ Tap a task's checkbox to complete it, its name to open the note, and **⋯** to 
 
 Font: Barlow (SIL Open Font License 1.1, see `FONT-LICENSE.txt`).
 
+## Home Screen shortcut (iPhone/iPad)
+
+Docket registers a launch link:
+
+- `obsidian://docket` opens the Week screen
+- `obsidian://docket?mode=capture` opens Capture
+
+In the Shortcuts app: **+** → *Add Action* → **Open URLs**, paste the link, name it, then *Share* → **Add to Home Screen**.
+
 ## Install with BRAT
 
 1. Install and enable **BRAT** from Community plugins.
