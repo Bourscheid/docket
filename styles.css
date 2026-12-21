@@ -1,0 +1,46 @@
+.mdp-view { padding: 12px 12px 48px; }
+.mdp-h { margin: 4px 0 12px; }
+
+.mdp-capture { display: flex; gap: 8px; margin-bottom: 16px; }
+.mdp-capture .mdp-input { flex: 1; }
+.mdp-input { min-height: 40px; font-size: var(--font-ui-medium); width: 100%; }
+.mdp-modal .mdp-input { margin: 8px 0 12px; }
+
+.mdp-section {
+  font-size: var(--font-ui-small);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin: 8px 0 4px;
+}
+.mdp-note { color: var(--text-muted); margin: 4px 0 10px; }
+
+.mdp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.mdp-toggle {
+  width: 20px; flex: 0 0 20px;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--text-muted); cursor: pointer;
+}
+.mdp-toggle svg { width: 16px; height: 16px; }
+.mdp-check { flex: 0 0 auto; width: 20px; height: 20px; margin: 0; }
+.mdp-main { flex: 1; min-width: 0; cursor: pointer; padding: 6px 0; }
+.mdp-trail { font-size: var(--font-ui-smaller); color: var(--text-faint); }
+.mdp-title { overflow-wrap: anywhere; }
+.mdp-title.is-done { text-decoration: line-through; color: var(--text-faint); }
+
+.mdp-date {
+  flex: 0 0 auto;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  background: transparent;
+  border: none;
+  max-width: 120px;
+}
+.mdp-date.is-empty { opacity: 0.5; }
+.mdp-add { flex: 0 0 auto; width: 36px; height: 36px; }
