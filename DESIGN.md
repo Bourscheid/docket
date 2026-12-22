@@ -17,11 +17,27 @@ Primitives are raw values. Components use only the semantic tokens, so a theme i
 | `--dk-paper` | `#f1efea` | | `--dk-bg` | paper | night |
 | `--dk-carbon` | `#141414` | | `--dk-fg` | carbon | bone |
 | `--dk-graphite` | `#6b6b66` | | `--dk-fg-muted` | graphite | ash |
-| `--dk-night` | `#151515` | | | | |
+| `--dk-night` | `#151515` | | `--dk-accent` | = fg | = fg |
 | `--dk-bone` | `#ecebe6` | | `--dk-inverse-bg` | = fg | = fg |
 | `--dk-ash` | `#8d8c87` | | `--dk-inverse-fg` | = bg | = bg |
 
-Dark mode follows Obsidian (`.theme-dark`) and inverts the palette. No accent colour: state is shown with fill, strike-through and muted ink.
+Dark mode follows Obsidian (`.theme-dark`) and inverts the palette. In Mono the accent equals the ink; paper themes give it its own colour. Accent is used for section labels, the active toolbar tab, checked boxes and the note bar's back link, and nothing else.
+
+### Themes
+
+Settings → Theme. A theme is a `body.docket-theme-<id>` class that remaps `--dk-bg`, `--dk-fg`, `--dk-fg-muted` and `--dk-accent`, with a light block and a `.theme-dark` block. Colours are taken from paper planner sheets. Every ink (including muted and accent) is at least 4.5:1 against its paper.
+
+| Theme | id | Light: bg / fg / muted / accent | Dark: bg / fg / muted / accent |
+|---|---|---|---|
+| Mono | `mono` | `#f1efea` / `#141414` / `#6b6b66` / = fg | `#151515` / `#ecebe6` / `#8d8c87` / = fg |
+| Peach | `peach` | `#f6c9a1` / `#3f2f24` / `#6f5543` / `#8a3c1e` | `#2a1f18` / `#f3d6bb` / `#b19478` / `#f2a274` |
+| Sand | `sand` | `#e4ddcc` / `#36332c` / `#625c50` / `#984a2e` | `#23211c` / `#e8e1d1` / `#a39b8a` / `#e09a78` |
+| Sage | `sage` | `#cad7cd` / `#22303f` / `#485a55` / `#2c4566` | `#1b2420` / `#d6e2d9` / `#93a69c` / `#a9c3e0` |
+| Dusty Blue | `blue` | `#c5d2de` / `#253242` / `#485668` / `#2f4868` | `#18202a` / `#d5e0ea` / `#8e9eb0` / `#a6bfdd` |
+| Blush | `blush` | `#fbe4d7` / `#45362f` / `#7a645a` / `#b0432a` | `#2a1c19` / `#f7dfd1` / `#b3978a` / `#f4927a` |
+| Paper White | `white` | `#f6f5f2` / `#262626` / `#6b6a66` / `#6a4e36` | `#161616` / `#eceae5` / `#9a9893` / `#d6c2aa` |
+| Taupe | `taupe` | `#d9c5b2` / `#3d2f26` / `#5f4e42` / `#6e3f28` | `#241b16` / `#e6d3c2` / `#ab9584` / `#dca07c` |
+| Cream | `cream` | `#f2ebda` / `#40362d` / `#74695b` / `#a2452c` | `#1f1b15` / `#f0e8d4` / `#aca290` / `#e89a74` |
 
 ### Type
 

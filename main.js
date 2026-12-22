@@ -30,7 +30,20 @@ const {
 const VIEW_TYPE = 'docket-app';
 const FOCUS_CLASS = 'docket-focus';
 const EDITING_CLASS = 'docket-editing';
-const DEFAULT_SETTINGS = { rootFolder: 'Planner', daysAhead: 6 };
+const DEFAULT_SETTINGS = { rootFolder: 'Planner', daysAhead: 6, theme: 'mono' };
+
+/** Themes: ids match the `docket-theme-<id>` blocks in styles.css. */
+const THEMES = [
+  { id: 'mono', label: 'Mono' },
+  { id: 'peach', label: 'Peach' },
+  { id: 'sand', label: 'Sand' },
+  { id: 'sage', label: 'Sage' },
+  { id: 'blue', label: 'Dusty Blue' },
+  { id: 'blush', label: 'Blush' },
+  { id: 'white', label: 'Paper White' },
+  { id: 'taupe', label: 'Taupe' },
+  { id: 'cream', label: 'Cream' },
+];
 
 /* ---------- pure helpers (no Obsidian UI) ---------- */
 
@@ -530,6 +543,18 @@ class DocketSettingTab extends PluginSettingTab {
           this.plugin.refreshViews(true);
         }));
     new Setting(containerEl)
+      .setName('Theme')
+      .setDesc('Paper colours for Docket. Each has a light and a dark version that follows Obsidian.')
+      .addDropdown((d) => {
+        for (const th of THEMES) d.addOption(th.id, th.label);
+        d.setValue(this.plugin.settings.theme || 'mono');
+        d.onChange(async (v) => {
+          this.plugin.settings.theme = v;
+          await this.plugin.saveSettings();
+          this.plugin.applyTheme();
+        });
+      });
+    new Setting(containerEl)
       .setName('Show Obsidian interface')
       .setDesc('Bring back Obsidian’s tabs and menus. Opening Planner or Inbox returns to full screen.')
       .addButton((b) => b.setButtonText('Show').onClick(() => {
@@ -559,6 +584,7 @@ class DocketPlugin extends Plugin {
     this.refreshTimer = null;
     this.dismissed = false;
 
+    this.applyTheme();
     this.registerView(VIEW_TYPE, (leaf) => new DocketView(leaf, this));
 
     this.addRibbonIcon('calendar-days', 'Open Docket', () => this.openApp('week'));
@@ -602,7 +628,15 @@ class DocketPlugin extends Plugin {
     }, 30 * 1000));
   }
 
+  applyTheme() {
+    const body = document.body;
+    for (const th of THEMES) body.removeClass(`docket-theme-${th.id}`);
+    const id = THEMES.some((th) => th.id === this.settings.theme) ? this.settings.theme : 'mono';
+    if (id !== 'mono') body.addClass(`docket-theme-${id}`);
+  }
+
   onunload() {
+    for (const th of THEMES) document.body.removeClass(`docket-theme-${th.id}`);
     document.body.removeClass(FOCUS_CLASS);
     document.body.removeClass(EDITING_CLASS);
     document.querySelectorAll('.docket-note-bar').forEach((el) => el.remove());

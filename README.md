@@ -32,7 +32,7 @@ Docket opens full screen and hides the rest of Obsidian. The look is minimal mon
 
 - **INBOX**: quick entry of unscheduled tasks, plus the unscheduled list.
 - **PLANNER**: PENDING (overdue, only when there is any), TODAY with "ADD TASK", then a row per upcoming day with its task count (tap to expand).
-- **Settings icon**: planner folder, days to list, and **Show Obsidian interface** to bring Obsidian's tabs and menus back. INBOX or PLANNER return to full screen.
+- **Settings icon**: theme (Mono plus eight paper colours, each with a dark version), planner folder, days to list, and **Show Obsidian interface** to bring Obsidian's tabs and menus back. INBOX or PLANNER return to full screen.
 
 Tap a task's checkbox to complete it, its name to open the note in Obsidian's editor (still full screen; "< DOCKET" at the top goes back), and **···** to schedule, move to today, unschedule or add a sub-task.
 

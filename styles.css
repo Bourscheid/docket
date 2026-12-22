@@ -32,6 +32,7 @@
   --dk-bg: var(--dk-paper);
   --dk-fg: var(--dk-carbon);
   --dk-fg-muted: var(--dk-graphite);
+  --dk-accent: var(--dk-fg);
   --dk-inverse-bg: var(--dk-fg);
   --dk-inverse-fg: var(--dk-bg);
 
@@ -67,6 +68,139 @@
   --dk-bg: var(--dk-night);
   --dk-fg: var(--dk-bone);
   --dk-fg-muted: var(--dk-ash);
+}
+
+/* =====================================================================
+   THEMES (Settings → Theme). Each remaps the semantic colour tokens,
+   in a light and a dark version. Mono is the default above.
+   ===================================================================== */
+/* Peach */
+body.docket-theme-peach .docket-root,
+body.docket-theme-peach .dk-note-bar {
+  --dk-bg: #f6c9a1;
+  --dk-fg: #3f2f24;
+  --dk-fg-muted: #6f5543;
+  --dk-accent: #8a3c1e;
+}
+/* Peach (dark) */
+body.theme-dark.docket-theme-peach .docket-root,
+body.theme-dark.docket-theme-peach .dk-note-bar {
+  --dk-bg: #2a1f18;
+  --dk-fg: #f3d6bb;
+  --dk-fg-muted: #b19478;
+  --dk-accent: #f2a274;
+}
+/* Sand */
+body.docket-theme-sand .docket-root,
+body.docket-theme-sand .dk-note-bar {
+  --dk-bg: #e4ddcc;
+  --dk-fg: #36332c;
+  --dk-fg-muted: #625c50;
+  --dk-accent: #984a2e;
+}
+/* Sand (dark) */
+body.theme-dark.docket-theme-sand .docket-root,
+body.theme-dark.docket-theme-sand .dk-note-bar {
+  --dk-bg: #23211c;
+  --dk-fg: #e8e1d1;
+  --dk-fg-muted: #a39b8a;
+  --dk-accent: #e09a78;
+}
+/* Sage */
+body.docket-theme-sage .docket-root,
+body.docket-theme-sage .dk-note-bar {
+  --dk-bg: #cad7cd;
+  --dk-fg: #22303f;
+  --dk-fg-muted: #485a55;
+  --dk-accent: #2c4566;
+}
+/* Sage (dark) */
+body.theme-dark.docket-theme-sage .docket-root,
+body.theme-dark.docket-theme-sage .dk-note-bar {
+  --dk-bg: #1b2420;
+  --dk-fg: #d6e2d9;
+  --dk-fg-muted: #93a69c;
+  --dk-accent: #a9c3e0;
+}
+/* Dusty Blue */
+body.docket-theme-blue .docket-root,
+body.docket-theme-blue .dk-note-bar {
+  --dk-bg: #c5d2de;
+  --dk-fg: #253242;
+  --dk-fg-muted: #485668;
+  --dk-accent: #2f4868;
+}
+/* Dusty Blue (dark) */
+body.theme-dark.docket-theme-blue .docket-root,
+body.theme-dark.docket-theme-blue .dk-note-bar {
+  --dk-bg: #18202a;
+  --dk-fg: #d5e0ea;
+  --dk-fg-muted: #8e9eb0;
+  --dk-accent: #a6bfdd;
+}
+/* Blush */
+body.docket-theme-blush .docket-root,
+body.docket-theme-blush .dk-note-bar {
+  --dk-bg: #fbe4d7;
+  --dk-fg: #45362f;
+  --dk-fg-muted: #7a645a;
+  --dk-accent: #b0432a;
+}
+/* Blush (dark) */
+body.theme-dark.docket-theme-blush .docket-root,
+body.theme-dark.docket-theme-blush .dk-note-bar {
+  --dk-bg: #2a1c19;
+  --dk-fg: #f7dfd1;
+  --dk-fg-muted: #b3978a;
+  --dk-accent: #f4927a;
+}
+/* Paper White */
+body.docket-theme-white .docket-root,
+body.docket-theme-white .dk-note-bar {
+  --dk-bg: #f6f5f2;
+  --dk-fg: #262626;
+  --dk-fg-muted: #6b6a66;
+  --dk-accent: #6a4e36;
+}
+/* Paper White (dark) */
+body.theme-dark.docket-theme-white .docket-root,
+body.theme-dark.docket-theme-white .dk-note-bar {
+  --dk-bg: #161616;
+  --dk-fg: #eceae5;
+  --dk-fg-muted: #9a9893;
+  --dk-accent: #d6c2aa;
+}
+/* Taupe */
+body.docket-theme-taupe .docket-root,
+body.docket-theme-taupe .dk-note-bar {
+  --dk-bg: #d9c5b2;
+  --dk-fg: #3d2f26;
+  --dk-fg-muted: #5f4e42;
+  --dk-accent: #6e3f28;
+}
+/* Taupe (dark) */
+body.theme-dark.docket-theme-taupe .docket-root,
+body.theme-dark.docket-theme-taupe .dk-note-bar {
+  --dk-bg: #241b16;
+  --dk-fg: #e6d3c2;
+  --dk-fg-muted: #ab9584;
+  --dk-accent: #dca07c;
+}
+/* Cream */
+body.docket-theme-cream .docket-root,
+body.docket-theme-cream .dk-note-bar {
+  --dk-bg: #f2ebda;
+  --dk-fg: #40362d;
+  --dk-fg-muted: #74695b;
+  --dk-accent: #a2452c;
+}
+/* Cream (dark) */
+body.theme-dark.docket-theme-cream .docket-root,
+body.theme-dark.docket-theme-cream .dk-note-bar {
+  --dk-bg: #1f1b15;
+  --dk-fg: #f0e8d4;
+  --dk-fg-muted: #aca290;
+  --dk-accent: #e89a74;
 }
 
 /* =====================================================================
@@ -109,7 +243,7 @@
 /* section */
 .dk-section { margin-top: var(--dk-space-6); }
 .dk-section.is-hidden { display: none; }
-.dk-section-label { color: var(--dk-fg-muted); margin-bottom: var(--dk-space-1); }
+.dk-section-label { color: var(--dk-accent); margin-bottom: var(--dk-space-1); }
 
 /* task */
 .dk-task {
@@ -141,7 +275,7 @@
   align-items: center;
   justify-content: center;
 }
-.dk-check.is-on .dk-check-box { background: var(--dk-inverse-bg); color: var(--dk-inverse-fg); }
+.dk-check.is-on .dk-check-box { background: var(--dk-accent); border-color: var(--dk-accent); color: var(--dk-inverse-fg); }
 .dk-check-box svg { width: 11px; height: 11px; stroke-width: 3.5; }
 .dk-task-main { flex: 1 1 auto; min-width: 0; padding: 6px 0; cursor: pointer; }
 .dk-task-title { overflow-wrap: anywhere; }
@@ -219,7 +353,7 @@
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.dk-tool.is-active { color: var(--dk-fg); font-weight: var(--dk-weight-bold); }
+.dk-tool.is-active { color: var(--dk-accent); font-weight: var(--dk-weight-bold); }
 .dk-tool.is-icon { flex: 0 0 var(--dk-hit); display: flex; justify-content: center; }
 .dk-tool.is-icon svg { width: 18px; height: 18px; }
 
@@ -237,7 +371,7 @@ body.docket-focus .docket-note-leaf > .docket-note-bar {
   font-size: var(--dk-text-sm);
   letter-spacing: var(--dk-track-label);
 }
-.dk-note-back { padding: var(--dk-space-2) 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.dk-note-back { color: var(--dk-accent); padding: var(--dk-space-2) 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 body.docket-focus .docket-note-leaf > .view-header { display: none !important; }
 
 /* modals opened by Docket */
