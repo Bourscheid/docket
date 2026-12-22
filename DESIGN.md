@@ -18,6 +18,8 @@ Primitives are raw values. Components use only the semantic tokens, so a theme i
 | `--dk-carbon` | `#141414` | | `--dk-fg` | carbon | bone |
 | `--dk-graphite` | `#6b6b66` | | `--dk-fg-muted` | graphite | ash |
 | `--dk-night` | `#151515` | | `--dk-accent` | = fg | = fg |
+| | | | `--dk-surface` | bg + 45% white | bg + 12% white |
+| | | | `--dk-shadow` | soft | deeper |
 | `--dk-bone` | `#ecebe6` | | `--dk-inverse-bg` | = fg | = fg |
 | `--dk-ash` | `#8d8c87` | | `--dk-inverse-fg` | = bg | = bg |
 
@@ -81,7 +83,7 @@ Chrome is uppercase; task names keep the case they were typed in.
 | Confirm | `ConfirmModal` | title, message, Cancel + warning button (used for Delete) |
 | Add input | `ui.addInput(parent, { placeholder, onSubmit })` | borderless entry line, muted `ADD TASK` placeholder |
 | Day row | `ui.dayRow(parent, { label, open, onToggle })` | `WED 23.12 … 2` (count hidden when 0). Returns `{ row, count }` |
-| Toolbar | `ui.toolbar(parent, items, onSelect)` | equal-width icon buttons (22px, 44px tall); text buttons for items without `icon` |
+| Toolbar | `ui.toolbar(parent, items, onSelect)` | floating pill (Figma-style) centred above the bottom edge: `--dk-surface` + `--dk-shadow`, 44px icon buttons; text buttons for items without `icon` |
 | Note bar | (plugin) | `< DOCKET` above a task note |
 
 ### States
@@ -91,7 +93,7 @@ Chrome is uppercase; task names keep the case they were typed in.
 - Migrated: `.dk-task.is-migrated` — `>` ghost on the day a task was moved away from, muted, meta `→ DD.MM`.
 - Late: `.dk-task.is-late-1` (due yesterday, yellow) / `.is-late-2` (older, red) — rounded tinted container, PENDING only.
 - Day row open: `.dk-day.is-open` — bold label.
-- Toolbar: inactive muted, `.dk-tool.is-active` in accent with a heavier stroke.
+- Toolbar: inactive muted; `.dk-tool.is-active` is a rounded accent tile with the icon in paper colour; pressed buttons get a faint ink wash.
 - Section with nothing to show (PENDING): `.is-hidden`.
 
 ## Screens

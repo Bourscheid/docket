@@ -1,7 +1,7 @@
 {
   "id": "docket-planner",
   "name": "Docket",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "minAppVersion": "1.4.0",
   "description": "Day list and quick capture for a planner where every task is its own Markdown file.",
   "author": "Leo",

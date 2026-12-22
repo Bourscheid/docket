@@ -33,6 +33,8 @@
   --dk-fg: var(--dk-carbon);
   --dk-fg-muted: var(--dk-graphite);
   --dk-accent: var(--dk-fg);
+  --dk-surface: color-mix(in srgb, var(--dk-bg) 55%, #ffffff);   /* floating toolbar */
+  --dk-shadow: 0 1px 2px rgba(0, 0, 0, 0.10), 0 6px 20px rgba(0, 0, 0, 0.12);
   --dk-late-1: rgba(240, 196, 70, 0.32);  /* due yesterday */
   --dk-late-2: rgba(226, 98, 82, 0.30);   /* due 2+ days ago */
   --dk-inverse-bg: var(--dk-fg);
@@ -73,6 +75,11 @@
   --dk-fg-muted: var(--dk-ash);
   --dk-late-1: rgba(240, 196, 70, 0.20);
   --dk-late-2: rgba(226, 98, 82, 0.24);
+}
+/* the floating toolbar sits one step lighter than the paper in dark mode, for every theme */
+.theme-dark .docket-root {
+  --dk-surface: color-mix(in srgb, var(--dk-bg) 88%, #ffffff);
+  --dk-shadow: 0 1px 2px rgba(0, 0, 0, 0.40), 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
 /* =====================================================================
@@ -356,29 +363,47 @@ body.theme-dark.docket-theme-cream .dk-note-bar {
 .dk-day.is-open .dk-day-label { font-weight: var(--dk-weight-bold); }
 .dk-day-body { padding: 0 0 var(--dk-space-4); }
 
-/* toolbar */
+/* toolbar: floating pill, centred above the bottom edge */
+@supports not (color: color-mix(in srgb, red 50%, white)) {
+  .docket-root, .theme-dark .docket-root { --dk-surface: var(--dk-bg); }
+  .dk-tool:not(.is-active):active { background: transparent; }
+}
+.docket-root.view-content { position: relative; }
+.dk-screen { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .dk-toolbar {
-  flex: 0 0 auto;
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--dk-space-4) + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 5;
   display: flex;
   align-items: center;
-  gap: var(--dk-space-2);
-  background: var(--dk-bg);
-  padding: var(--dk-space-2) var(--dk-space-5) calc(var(--dk-space-2) + env(safe-area-inset-bottom));
+  gap: var(--dk-space-1);
+  padding: var(--dk-space-1);
+  background: var(--dk-surface);
+  border-radius: 14px;
+  box-shadow: var(--dk-shadow);
   font-size: 12px;
   letter-spacing: 0.08em;
 }
 .dk-tool {
-  flex: 1 1 0;
-  text-align: center;
-  padding: var(--dk-space-3) 0;
+  padding: var(--dk-space-2) var(--dk-space-3);
+  border-radius: 10px;
   color: var(--dk-fg-muted);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.dk-tool.is-active { color: var(--dk-accent); font-weight: var(--dk-weight-bold); }
-.dk-tool.is-icon { display: flex; justify-content: center; align-items: center; min-height: 44px; padding: 0; }
-.dk-tool.is-icon svg { width: 22px; height: 22px; stroke-width: 1.75; }
-.dk-tool.is-icon.is-active svg { stroke-width: 2.25; }
+.dk-tool.is-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+.dk-tool.is-icon svg { width: 20px; height: 20px; stroke-width: 1.75; }
+.dk-tool.is-active { background: var(--dk-accent); color: var(--dk-inverse-fg); }
+.dk-tool:not(.is-active):active { background: color-mix(in srgb, var(--dk-fg) 8%, transparent); }
 
 /* note bar (shown above a task note opened from Docket) */
 .docket-note-bar { display: none; }
