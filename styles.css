@@ -188,9 +188,34 @@
 .docket-modal .docket-modal-input { width: 100%; margin: 8px 0 14px; min-height: 40px; }
 .docket-modal-buttons { display: flex; justify-content: flex-end; gap: 8px; }
 
+/* ---------- task note opened from Docket ---------- */
+.docket-note-bar { display: none; }
+body.docket-focus .docket-note-leaf > .docket-note-bar {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  font-family: 'Docket Barlow', var(--font-interface, -apple-system, sans-serif);
+}
+body.docket-focus .docket-note-leaf > .view-header { display: none !important; }
+.docket-note-back {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px 6px 2px;
+  font-size: 17px;
+  color: var(--text-normal);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.docket-note-back-icon { display: flex; color: #e8551c; }
+.docket-note-back-icon svg { width: 22px; height: 22px; }
+
 /* ---------- focus mode: hide Obsidian's own interface ---------- */
 body.docket-focus .mobile-navbar,
-body.docket-focus .mobile-toolbar,
+body.docket-focus:not(.docket-editing) .mobile-toolbar,
 body.docket-focus .workspace-ribbon,
 body.docket-focus .status-bar,
 body.docket-focus .titlebar,

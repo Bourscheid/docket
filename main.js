@@ -29,6 +29,7 @@ const {
 
 const VIEW_TYPE = 'docket-app';
 const FOCUS_CLASS = 'docket-focus';
+const EDITING_CLASS = 'docket-editing';
 const DEFAULT_SETTINGS = { rootFolder: 'Planner', daysAhead: 6 };
 
 /* ---------- pure helpers (no Obsidian UI) ---------- */
@@ -496,6 +497,7 @@ class DocketPlugin extends Plugin {
     this.registerEvent(this.app.vault.on('rename', r));
     this.registerEvent(this.app.metadataCache.on('changed', r));
     this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.updateFocus()));
+    this.registerEvent(this.app.workspace.on('layout-change', () => this.updateFocus()));
     this.app.workspace.onLayoutReady(() => {
       this.updateFocus();
       // Name captured notes once the vault is loaded, then whenever one arrives or changes
@@ -518,6 +520,9 @@ class DocketPlugin extends Plugin {
 
   onunload() {
     document.body.removeClass(FOCUS_CLASS);
+    document.body.removeClass(EDITING_CLASS);
+    document.querySelectorAll('.docket-note-bar').forEach((el) => el.remove());
+    document.querySelectorAll('.docket-note-leaf').forEach((el) => el.removeClass('docket-note-leaf'));
   }
 
   async saveSettings() { await this.saveData(this.settings); }
@@ -539,8 +544,52 @@ class DocketPlugin extends Plugin {
   }
 
   updateFocus() {
-    const view = this.app.workspace.getActiveViewOfType(DocketView);
-    document.body.toggleClass(FOCUS_CLASS, !!view && !this.dismissed);
+    const ws = this.app.workspace;
+    if (this.noteLeaf && !this.isLeafAlive(this.noteLeaf)) this.noteLeaf = null;
+    const view = ws.getActiveViewOfType(DocketView);
+    const editing = !!this.noteLeaf && ws.activeLeaf === this.noteLeaf;
+    const on = (!!view || editing) && !this.dismissed;
+    document.body.toggleClass(FOCUS_CLASS, on);
+    document.body.toggleClass(EDITING_CLASS, on && editing);
+    if (editing) this.decorateNoteLeaf(this.noteLeaf);
+  }
+
+  isLeafAlive(leaf) {
+    let alive = false;
+    this.app.workspace.iterateAllLeaves((l) => { if (l === leaf) alive = true; });
+    return alive;
+  }
+
+  /** Adds the "‹ Docket" bar to the leaf that shows a task note opened from Docket. */
+  decorateNoteLeaf(leaf) {
+    const el = leaf && leaf.view && leaf.view.containerEl;
+    if (!el) return;
+    el.addClass('docket-note-leaf');
+    if (el.querySelector(':scope > .docket-note-bar')) return;
+    const bar = createDiv({ cls: 'docket-note-bar' });
+    el.prepend(bar);
+    const back = bar.createDiv({ cls: 'docket-note-back' });
+    back.setAttr('role', 'button');
+    back.setAttr('aria-label', 'Back to Docket');
+    setIcon(back.createSpan({ cls: 'docket-note-back-icon' }), 'chevron-left');
+    back.createSpan({ text: 'Docket' });
+    back.onclick = () => this.backToDocket();
+  }
+
+  async backToDocket() {
+    const ws = this.app.workspace;
+    const noteLeaf = this.noteLeaf;
+    this.noteLeaf = null;
+    if (noteLeaf && this.isLeafAlive(noteLeaf)) noteLeaf.detach();
+    const leaf = ws.getLeavesOfType(VIEW_TYPE)[0];
+    this.dismissed = false;
+    if (leaf) {
+      ws.revealLeaf(leaf);
+      ws.setActiveLeaf(leaf, { focus: true });
+    } else {
+      await this.openApp('week');
+    }
+    this.updateFocus();
   }
 
   exitFocus() {
@@ -558,9 +607,16 @@ class DocketPlugin extends Plugin {
     }
   }
 
+  /** Opens a task note in Obsidian's editor while keeping Docket's full-screen mode. */
   async openNote(file) {
-    this.exitFocus();
-    await this.app.workspace.getLeaf('tab').openFile(file);
+    const ws = this.app.workspace;
+    const leaf = this.noteLeaf && this.isLeafAlive(this.noteLeaf) ? this.noteLeaf : ws.getLeaf('tab');
+    this.noteLeaf = leaf;
+    this.dismissed = false;
+    await leaf.openFile(file, { active: true });
+    ws.setActiveLeaf(leaf, { focus: true });
+    this.decorateNoteLeaf(leaf);
+    this.updateFocus();
   }
 
   refreshViews(full) {

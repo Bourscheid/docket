@@ -35,7 +35,7 @@ Docket opens full screen and hides the rest of Obsidian. A bottom toolbar switch
 - **Settings**: planner folder and how many days to list.
 - **Obsidian**: shows Obsidian's interface again. Tapping Week or Capture goes back to full screen.
 
-Tap a task's checkbox to complete it, its name to open the note, and **⋯** to schedule, unschedule or add a sub-task.
+Tap a task's checkbox to complete it, its name to open the note in Obsidian's editor (still full screen; "‹ Docket" at the top goes back), and **⋯** to schedule, unschedule or add a sub-task.
 
 Font: Barlow (SIL Open Font License 1.1, see `FONT-LICENSE.txt`).
 
