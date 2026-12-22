@@ -32,7 +32,6 @@
   --dk-bg: var(--dk-paper);
   --dk-fg: var(--dk-carbon);
   --dk-fg-muted: var(--dk-graphite);
-  --dk-rule: var(--dk-carbon);
   --dk-inverse-bg: var(--dk-fg);
   --dk-inverse-fg: var(--dk-bg);
 
@@ -59,11 +58,8 @@
 
   /* lines & sizes */
   --dk-stroke: 1.5px;
-  --dk-hair: 1px;
   --dk-check: 14px;
   --dk-hit: 32px;
-  --dk-badge: 26px;
-  --dk-dot: 10px;
   --dk-indent: 26px;
 }
 .theme-dark .docket-root,
@@ -71,7 +67,6 @@
   --dk-bg: var(--dk-night);
   --dk-fg: var(--dk-bone);
   --dk-fg-muted: var(--dk-ash);
-  --dk-rule: var(--dk-bone);
 }
 
 /* =====================================================================
@@ -102,62 +97,19 @@
    COMPONENTS
    ===================================================================== */
 
-/* rule */
-.dk-rule { border-top: var(--dk-stroke) dashed var(--dk-rule); margin: var(--dk-space-3) 0; }
-.dk-rule.is-solid { border-top-style: solid; border-top-width: var(--dk-hair); }
-
-/* split */
-.dk-split { display: flex; justify-content: space-between; align-items: center; gap: var(--dk-space-3); }
-.dk-split-part { white-space: nowrap; }
-
-/* tag */
-.dk-tag {
-  display: inline-block;
-  padding: 0 var(--dk-space-2);
-  background: var(--dk-inverse-bg);
-  color: var(--dk-inverse-fg);
-  white-space: nowrap;
-}
-
-/* badge */
-.dk-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 var(--dk-badge);
-  width: var(--dk-badge);
-  height: var(--dk-badge);
-  border-radius: 50%;
-  background: var(--dk-inverse-bg);
-  color: var(--dk-inverse-fg);
-  font-size: var(--dk-text-xs);
-  letter-spacing: 0;
-}
-
 /* header */
-.dk-header-mid { margin-top: var(--dk-space-1); }
 .dk-title {
-  margin-top: var(--dk-space-3);
   font-size: var(--dk-text-xl);
   font-weight: var(--dk-weight-bold);
   line-height: 1.1;
   letter-spacing: 0.02em;
 }
-
-/* status line */
-.dk-status { margin-bottom: var(--dk-space-1); }
+.dk-sub { margin-top: var(--dk-space-1); color: var(--dk-fg-muted); }
 
 /* section */
-.dk-section { margin-top: var(--dk-space-5); }
-.dk-section-head { display: flex; justify-content: space-between; align-items: center; }
-.dk-section-label { display: inline-flex; align-items: center; gap: var(--dk-space-2); }
-.dk-dot {
-  display: inline-block;
-  width: var(--dk-dot);
-  height: var(--dk-dot);
-  border-radius: 50%;
-  background: var(--dk-fg);
-}
+.dk-section { margin-top: var(--dk-space-6); }
+.dk-section.is-hidden { display: none; }
+.dk-section-label { color: var(--dk-fg-muted); margin-bottom: var(--dk-space-1); }
 
 /* task */
 .dk-task {
@@ -214,17 +166,11 @@
 }
 
 /* add input */
-.dk-add { margin-top: var(--dk-space-3); display: flex; align-items: center; gap: var(--dk-space-2); }
-.dk-add.is-boxed {
-  margin-top: var(--dk-space-2);
-  border: var(--dk-stroke) solid var(--dk-fg);
-  padding: var(--dk-space-2) var(--dk-space-3);
-}
-.dk-add-prompt { color: var(--dk-fg); }
-.docket-root input.dk-add-input {
-  flex: 1 1 auto;
+.docket-root input.dk-add {
+  display: block;
   width: 100%;
   height: auto;
+  margin-top: var(--dk-space-2);
   padding: var(--dk-space-1) 0;
   background: transparent;
   border: none;
@@ -236,48 +182,46 @@
   font-size: var(--dk-text-md);
   letter-spacing: var(--dk-track-text);
 }
-.dk-add:not(.is-boxed) input.dk-add-input::placeholder { letter-spacing: var(--dk-track-label); }
-.docket-root input.dk-add-input::placeholder { color: var(--dk-fg-muted); }
-.docket-root input.dk-add-input:focus { box-shadow: none; }
+.docket-root input.dk-add::placeholder { color: var(--dk-fg-muted); letter-spacing: var(--dk-track-label); }
+.docket-root input.dk-add:focus { box-shadow: none; }
+.dk-header + input.dk-add { margin-top: var(--dk-space-5); }
 
 /* day row */
-.dk-days { margin-top: var(--dk-space-6); border-top: var(--dk-hair) solid var(--dk-rule); }
+.dk-days { margin-top: var(--dk-space-6); }
 .dk-day {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  min-height: 46px;
-  border-bottom: var(--dk-hair) solid var(--dk-rule);
+  min-height: 44px;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.dk-day.is-open { border-bottom-style: dashed; }
-.dk-day-count.is-zero { color: var(--dk-fg-muted); }
-.dk-day.is-open .dk-day-count { text-decoration: underline; text-underline-offset: 3px; }
-.dk-day-body { padding: var(--dk-space-2) 0 var(--dk-space-4); border-bottom: var(--dk-hair) solid var(--dk-rule); }
-
-/* empty */
-.dk-empty { color: var(--dk-fg-muted); padding: var(--dk-space-1) 0; }
+.dk-day-count { color: var(--dk-fg-muted); }
+.dk-day.is-open .dk-day-label { font-weight: var(--dk-weight-bold); }
+.dk-day-body { padding: 0 0 var(--dk-space-4); }
 
 /* toolbar */
 .dk-toolbar {
   flex: 0 0 auto;
   display: flex;
-  gap: var(--dk-space-1);
-  border-top: var(--dk-stroke) solid var(--dk-rule);
+  align-items: center;
+  gap: var(--dk-space-2);
   background: var(--dk-bg);
-  padding: var(--dk-space-3) var(--dk-space-4) calc(var(--dk-space-3) + env(safe-area-inset-bottom));
+  padding: var(--dk-space-2) var(--dk-space-5) calc(var(--dk-space-2) + env(safe-area-inset-bottom));
   font-size: 12px;
   letter-spacing: 0.08em;
 }
 .dk-tool {
   flex: 1 1 0;
   text-align: center;
-  padding: var(--dk-space-2) 0;
+  padding: var(--dk-space-3) 0;
+  color: var(--dk-fg-muted);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.dk-tool.is-active { background: var(--dk-inverse-bg); color: var(--dk-inverse-fg); }
+.dk-tool.is-active { color: var(--dk-fg); font-weight: var(--dk-weight-bold); }
+.dk-tool.is-icon { flex: 0 0 var(--dk-hit); display: flex; justify-content: center; }
+.dk-tool.is-icon svg { width: 18px; height: 18px; }
 
 /* note bar (shown above a task note opened from Docket) */
 .docket-note-bar { display: none; }
@@ -287,7 +231,6 @@ body.docket-focus .docket-note-leaf > .docket-note-bar {
   align-items: center;
   flex: 0 0 auto;
   padding: calc(var(--dk-space-2) + env(safe-area-inset-top)) var(--dk-space-5) var(--dk-space-2);
-  border-bottom: var(--dk-stroke) dashed var(--dk-rule);
   background: var(--dk-bg);
   color: var(--dk-fg);
   font-family: var(--dk-font);
@@ -295,7 +238,6 @@ body.docket-focus .docket-note-leaf > .docket-note-bar {
   letter-spacing: var(--dk-track-label);
 }
 .dk-note-back { padding: var(--dk-space-2) 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.dk-note-label { color: var(--dk-fg-muted); }
 body.docket-focus .docket-note-leaf > .view-header { display: none !important; }
 
 /* modals opened by Docket */

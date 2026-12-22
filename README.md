@@ -28,12 +28,11 @@ Planner/
 
 ## Screens
 
-Docket opens full screen and hides the rest of Obsidian. The look is an industrial mono style (see `DESIGN.md` for tokens and components). A bottom toolbar switches screens:
+Docket opens full screen and hides the rest of Obsidian. The look is minimal mono (see `DESIGN.md` for tokens and components). The bottom toolbar has:
 
-- **CAPTURE**: boxed quick entry of unscheduled tasks, plus the UNSCHEDULED list.
-- **WEEK**: header with date and status, PENDING (overdue) always on top, TODAY with "> ADD TASK_", then a row per upcoming day with its task count (tap to expand).
-- **SET**: planner folder and how many days to list.
-- **OBS**: shows Obsidian's interface again. CAPTURE or WEEK go back to full screen.
+- **INBOX**: quick entry of unscheduled tasks, plus the unscheduled list.
+- **PLANNER**: PENDING (overdue, only when there is any), TODAY with "ADD TASK", then a row per upcoming day with its task count (tap to expand).
+- **Settings icon**: planner folder, days to list, and **Show Obsidian interface** to bring Obsidian's tabs and menus back. INBOX or PLANNER return to full screen.
 
 Tap a task's checkbox to complete it, its name to open the note in Obsidian's editor (still full screen; "< DOCKET" at the top goes back), and **···** to schedule, move to today, unschedule or add a sub-task.
 
@@ -43,8 +42,8 @@ Font: Space Mono (SIL Open Font License 1.1, see `FONT-LICENSE.txt`).
 
 Docket registers a launch link:
 
-- `obsidian://docket` opens the Week screen
-- `obsidian://docket?mode=capture` opens Capture
+- `obsidian://docket` opens the Planner
+- `obsidian://docket?mode=inbox` opens the Inbox (`mode=capture` also works)
 
 In the Shortcuts app: **+** → *Add Action* → **Open URLs**, paste the link, name it, then *Share* → **Add to Home Screen**.
 
