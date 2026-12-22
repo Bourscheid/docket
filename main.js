@@ -90,6 +90,8 @@ function makeNode(app, file, folder, children) {
     name: file.basename,
     date: normDate(fm.date),
     done: isDone(fm.done),
+    // Anything in the note besides its frontmatter counts as notes.
+    hasNotes: !!(cache && cache.sections && cache.sections.some((s) => s.type !== 'yaml')),
   };
 }
 
@@ -393,8 +395,14 @@ class DocketView extends ItemView {
 
     const main = row.createDiv({ cls: 'docket-main' });
     if (trail && trail.length) main.createDiv({ cls: 'docket-trail', text: trail.join(' › ') });
-    const title = main.createDiv({ cls: 'docket-title', text: node.name });
+    const title = main.createDiv({ cls: 'docket-title' });
+    title.createSpan({ text: node.name });
     if (node.done) title.addClass('is-done');
+    if (node.hasNotes) {
+      const icon = title.createSpan({ cls: 'docket-notes-icon' });
+      icon.setAttr('aria-label', 'Has notes');
+      setIcon(icon, 'align-left');
+    }
     main.onclick = () => plugin.openNote(node.file);
 
     const more = row.createDiv({ cls: 'docket-more' });

@@ -129,6 +129,16 @@
 }
 .docket-more svg { width: 16px; height: 16px; }
 
+/* ---------- notes indicator ---------- */
+.docket-notes-icon {
+  display: inline-flex;
+  vertical-align: -2px;
+  margin-left: 6px;
+  color: var(--dk-faint);
+}
+.docket-notes-icon svg { width: 14px; height: 14px; }
+.docket-title.is-done .docket-notes-icon { color: var(--dk-accent); opacity: 0.7; }
+
 /* ---------- "Add a new task…" ---------- */
 .docket-root input.docket-add {
   display: block;
