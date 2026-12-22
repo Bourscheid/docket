@@ -33,6 +33,8 @@
   --dk-fg: var(--dk-carbon);
   --dk-fg-muted: var(--dk-graphite);
   --dk-accent: var(--dk-fg);
+  --dk-late-1: rgba(240, 196, 70, 0.32);  /* due yesterday */
+  --dk-late-2: rgba(226, 98, 82, 0.30);   /* due 2+ days ago */
   --dk-inverse-bg: var(--dk-fg);
   --dk-inverse-fg: var(--dk-bg);
 
@@ -59,7 +61,8 @@
 
   /* lines & sizes */
   --dk-stroke: 1.5px;
-  --dk-check: 14px;
+  --dk-radius: 6px;
+  --dk-row-pad: 8px;
   --dk-hit: 32px;
   --dk-indent: 26px;
 }
@@ -68,6 +71,8 @@
   --dk-bg: var(--dk-night);
   --dk-fg: var(--dk-bone);
   --dk-fg-muted: var(--dk-ash);
+  --dk-late-1: rgba(240, 196, 70, 0.20);
+  --dk-late-2: rgba(226, 98, 82, 0.24);
 }
 
 /* =====================================================================
@@ -256,30 +261,42 @@ body.theme-dark.docket-theme-cream .dk-note-bar {
   font-size: var(--dk-text-md);
   line-height: var(--dk-leading-text);
 }
-.dk-check {
+.dk-mark {
   flex: 0 0 var(--dk-hit);
   width: var(--dk-hit);
   height: var(--dk-hit);
-  margin-left: calc((var(--dk-hit) - var(--dk-check)) / -2);
+  margin-left: calc(var(--dk-hit) / -2 + 6px);
   display: flex;
   align-items: center;
   justify-content: center;
+  font-size: 16px;
+  line-height: 1;
+  letter-spacing: 0;
+  color: var(--dk-fg);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.dk-check-box {
-  width: var(--dk-check);
-  height: var(--dk-check);
-  border: var(--dk-stroke) solid var(--dk-fg);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.dk-check.is-on .dk-check-box { background: var(--dk-accent); border-color: var(--dk-accent); color: var(--dk-inverse-fg); }
-.dk-check-box svg { width: 11px; height: 11px; stroke-width: 3.5; }
+.dk-mark.is-done,
+.dk-mark.is-cancelled { color: var(--dk-accent); }
 .dk-task-main { flex: 1 1 auto; min-width: 0; padding: 6px 0; cursor: pointer; }
 .dk-task-title { overflow-wrap: anywhere; }
-.dk-task.is-done .dk-task-title { text-decoration: line-through; color: var(--dk-fg-muted); }
+.dk-task.is-cancelled .dk-task-title,
+.dk-task.is-cancelled .dk-mark-glyph { text-decoration: line-through; color: var(--dk-fg-muted); }
+.dk-task.is-cancelled .dk-meta { text-decoration: line-through; }
+
+/* late tasks: tinted container; muted text switches to full ink for contrast */
+.dk-task.is-late-1,
+.dk-task.is-late-2 {
+  margin: 2px calc(var(--dk-row-pad) * -1);
+  padding-right: var(--dk-row-pad);
+  border-radius: var(--dk-radius);
+}
+.dk-task.is-late-1 { background: var(--dk-late-1); }
+.dk-task.is-late-2 { background: var(--dk-late-2); }
+.dk-task.is-late-1 > .dk-mark,
+.dk-task.is-late-2 > .dk-mark { margin-left: calc(var(--dk-hit) / -2 + 6px + var(--dk-row-pad)); }
+.dk-task.is-late-1 .dk-meta, .dk-task.is-late-1 .dk-more, .dk-task.is-late-1 .dk-notes,
+.dk-task.is-late-2 .dk-meta, .dk-task.is-late-2 .dk-more, .dk-task.is-late-2 .dk-notes { color: var(--dk-fg); }
 .dk-notes { margin-left: var(--dk-space-2); color: var(--dk-fg-muted); }
 .dk-meta {
   font-size: var(--dk-text-xs);

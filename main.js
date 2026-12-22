@@ -104,6 +104,7 @@ function makeNode(app, file, folder, children) {
     name: file.basename,
     date: normDate(fm.date),
     done: isDone(fm.done),
+    cancelled: isDone(fm.cancelled),
     // Anything in the note besides its frontmatter counts as notes.
     hasNotes: !!(cache && cache.sections && cache.sections.some((s) => s.type !== 'yaml')),
   };
@@ -137,14 +138,14 @@ function selectForDate(tree, day) {
 function selectForDay(tree, day) {
   const scheduled = selectForDate(tree, day);
   if (scheduled.length) return { mode: 'today', items: scheduled };
-  const overdue = pick(tree, (n) => !n.done && !!n.date && n.date < day, null, []);
+  const overdue = pick(tree, (n) => !n.done && !n.cancelled && !!n.date && n.date < day, null, []);
   return { mode: 'overdue', items: overdue };
 }
 
 function selectUnscheduled(tree) {
   // Undated, unfinished tasks. Anything dated or done is pruned with its subtree,
   // so sub-tasks of scheduled tasks don't leak into Capture.
-  return pick(tree, (n) => !n.date && !n.done, (n) => !!n.date || n.done, []);
+  return pick(tree, (n) => !n.date && !n.done && !n.cancelled, (n) => !!n.date || n.done || n.cancelled, []);
 }
 
 /**
@@ -230,6 +231,24 @@ class DateModal extends Modal {
   onClose() { this.contentEl.empty(); }
 }
 
+class ConfirmModal extends Modal {
+  constructor(app, { title, message, confirm, onConfirm }) {
+    super(app);
+    this.opts = { title, message, confirm, onConfirm };
+  }
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.addClass('docket-modal');
+    contentEl.createEl('h3', { text: this.opts.title });
+    contentEl.createEl('p', { text: this.opts.message });
+    const row = contentEl.createDiv({ cls: 'docket-modal-buttons' });
+    row.createEl('button', { text: 'Cancel' }).onclick = () => this.close();
+    const ok = row.createEl('button', { text: this.opts.confirm, cls: 'mod-warning' });
+    ok.onclick = () => { this.close(); this.opts.onConfirm(); };
+  }
+  onClose() { this.contentEl.empty(); }
+}
+
 /* ---------- UI components ----------
  * Small render functions that every screen is built from. Each one creates a
  * `dk-<name>` element styled only through the design tokens in styles.css.
@@ -253,23 +272,28 @@ const ui = {
     return { el, list };
   },
 
-  /** Square checkbox with a generous hit area. */
-  checkbox(parent, checked, onToggle) {
-    const hit = parent.createDiv({ cls: 'dk-check' });
+  /** Bullet-journal mark: • open, × done (won't-do is the same × with the line struck). */
+  mark(parent, node, onToggle) {
+    const hit = parent.createDiv({ cls: 'dk-mark' });
+    const state = node.cancelled ? 'cancelled' : node.done ? 'done' : 'open';
+    hit.addClass(`is-${state}`);
     hit.setAttr('role', 'checkbox');
-    hit.setAttr('aria-checked', String(!!checked));
-    const box = hit.createDiv({ cls: 'dk-check-box' });
-    if (checked) { hit.addClass('is-on'); setIcon(box, 'check'); }
+    hit.setAttr('aria-checked', String(state !== 'open'));
+    hit.setAttr('aria-label', state === 'open' ? 'Task' : state === 'done' ? 'Done' : 'Won’t do');
+    hit.createSpan({ cls: 'dk-mark-glyph', text: state === 'open' ? '•' : '×' });
     hit.onclick = onToggle;
     return hit;
   },
 
-  /** One task line: checkbox, title (+ notes glyph), optional meta line, ··· menu. */
-  task(parent, node, { depth = 0, meta, onToggle, onOpen, onMenu }) {
+  /** One task line: bujo mark, title (+ notes glyph), optional meta line, ··· menu.
+   *  `age` tints the row: 'late-1' (due yesterday) or 'late-2' (older). */
+  task(parent, node, { depth = 0, meta, age, onToggle, onOpen, onMenu }) {
     const row = parent.createDiv({ cls: 'dk-task' });
-    if (node.done) row.addClass('is-done');
+    if (node.cancelled) row.addClass('is-cancelled');
+    else if (node.done) row.addClass('is-done');
+    if (age) row.addClass(`is-${age}`);
     row.style.paddingLeft = `calc(var(--dk-indent) * ${depth})`;
-    ui.checkbox(row, node.done, onToggle);
+    ui.mark(row, node, onToggle);
     const main = row.createDiv({ cls: 'dk-task-main' });
     const title = main.createDiv({ cls: 'dk-task-title' });
     title.createSpan({ text: node.name });
@@ -465,9 +489,11 @@ class DocketView extends ItemView {
       return;
     }
 
-    const pending = pick(tree, (n) => !n.done && !!n.date && n.date < today, null, []);
+    const pending = pick(tree, (n) => !n.done && !n.cancelled && !!n.date && n.date < today, null, []);
     s.pending.el.toggleClass('is-hidden', !pending.length);
-    this.fill(s.pending.list, pending, null, (node) => `${fmt(node.date, 'DD.MM')} · ${daysAgo(node.date, today)}`);
+    this.fill(s.pending.list, pending, null,
+      (node) => `${fmt(node.date, 'DD.MM')} · ${daysAgo(node.date, today)}`,
+      (node) => (node.date === addDays(today, -1) ? 'late-1' : 'late-2'));
     this.fill(s.today.list, selectForDate(tree, today), today);
 
     for (const d of s.days) {
@@ -478,23 +504,24 @@ class DocketView extends ItemView {
   }
 
   /** Renders picked items (with their sub-tasks) into a list. */
-  fill(list, items, ctxDay, metaFor) {
+  fill(list, items, ctxDay, metaFor, ageFor) {
     list.empty();
     for (const { node, trail } of items) {
       const parts = [];
       if (trail && trail.length) parts.push(up(trail.join(' / ')));
       if (metaFor) parts.push(metaFor(node));
-      this.renderNode(list, node, 0, ctxDay, parts.join('  '));
+      this.renderNode(list, node, 0, ctxDay, parts.join('  '), ageFor ? ageFor(node) : null);
     }
   }
 
-  renderNode(list, node, depth, ctxDay, meta) {
+  renderNode(list, node, depth, ctxDay, meta, age) {
     const plugin = this.plugin;
     const ownMeta = meta || (node.date && node.date !== ctxDay ? fmt(node.date, 'DD.MM') : '');
     ui.task(list, node, {
       depth,
       meta: ownMeta,
-      onToggle: () => plugin.setDone(node.file, !node.done),
+      age,
+      onToggle: () => (node.cancelled ? plugin.setCancelled(node.file, false) : plugin.setDone(node.file, !node.done)),
       onOpen: () => plugin.openNote(node.file),
       onMenu: (evt) => this.showMenu(evt, node),
     });
@@ -520,6 +547,13 @@ class DocketView extends ItemView {
         (name) => plugin.addSubtask(node, name)).open()));
     menu.addItem((i) => i.setTitle('Open note').setIcon('file-text')
       .onClick(() => plugin.openNote(node.file)));
+    menu.addSeparator();
+    menu.addItem((i) => i.setTitle(node.cancelled ? 'Restore task' : 'Won’t do').setIcon(node.cancelled ? 'rotate-ccw' : 'ban')
+      .onClick(() => plugin.setCancelled(node.file, !node.cancelled)));
+    menu.addItem((i) => {
+      i.setTitle('Delete…').setIcon('trash-2').onClick(() => plugin.confirmDelete(node));
+      if (i.setWarning) i.setWarning(true);
+    });
     menu.showAtMouseEvent(evt);
   }
 }
@@ -840,6 +874,36 @@ class DocketPlugin extends Plugin {
 
   async setDone(file, done) {
     await this.app.fileManager.processFrontMatter(file, (fm) => { fm.done = !!done; });
+  }
+
+  async setCancelled(file, cancelled) {
+    await this.app.fileManager.processFrontMatter(file, (fm) => {
+      if (cancelled) fm.cancelled = true; else delete fm.cancelled;
+    });
+  }
+
+  countTasks(node) {
+    return node.children.reduce((n, c) => n + 1 + this.countTasks(c), 0);
+  }
+
+  confirmDelete(node) {
+    const subs = this.countTasks(node);
+    const message = subs
+      ? `“${node.name}” and its ${subs} sub-task${subs === 1 ? '' : 's'} will be moved to the trash.`
+      : `“${node.name}” will be moved to the trash.`;
+    new ConfirmModal(this.app, {
+      title: 'Delete task?', message, confirm: 'Delete', onConfirm: () => this.deleteTask(node),
+    }).open();
+  }
+
+  async deleteTask(node) {
+    const target = node.folder || node.file;
+    try {
+      if (this.app.fileManager.trashFile) await this.app.fileManager.trashFile(target);
+      else await this.app.vault.trash(target, true);
+    } catch (e) {
+      new Notice(`Couldn't delete “${node.name}”: ${e.message}`);
+    }
   }
 
   async setDate(file, date) {

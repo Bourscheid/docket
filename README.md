@@ -10,6 +10,7 @@ Tasks live in the `Planner` folder (changeable in settings):
 ---
 date: 2026-12-21   # empty = unscheduled
 done: false
+cancelled: true    # optional: "won't do"
 ---
 Notes about the task…
 ```
@@ -34,7 +35,7 @@ Docket opens full screen and hides the rest of Obsidian. The look is minimal mon
 - **PLANNER**: PENDING (overdue, only when there is any), TODAY with "ADD TASK", then a row per upcoming day with its task count (tap to expand).
 - **Settings icon**: theme (Mono plus eight paper colours, each with a dark version), planner folder, days to list, and **Show Obsidian interface** to bring Obsidian's tabs and menus back. INBOX or PLANNER return to full screen.
 
-Tap a task's checkbox to complete it, its name to open the note in Obsidian's editor (still full screen; "< DOCKET" at the top goes back), and **···** to schedule, move to today, unschedule or add a sub-task.
+Tasks use bullet-journal marks: `•` task, `×` done, struck through = won't do. Tap the mark to complete or reopen a task, its name to open the note in Obsidian's editor (still full screen; "< DOCKET" at the top goes back), and **···** to schedule, move to today, unschedule, add a sub-task, mark as won't do, or delete (moves the file, and any sub-tasks, to the trash). Overdue tasks are tinted: yellow when due yesterday, red when older.
 
 Font: Space Mono (SIL Open Font License 1.1, see `FONT-LICENSE.txt`).
 

@@ -21,7 +21,9 @@ Primitives are raw values. Components use only the semantic tokens, so a theme i
 | `--dk-bone` | `#ecebe6` | | `--dk-inverse-bg` | = fg | = fg |
 | `--dk-ash` | `#8d8c87` | | `--dk-inverse-fg` | = bg | = bg |
 
-Dark mode follows Obsidian (`.theme-dark`) and inverts the palette. In Mono the accent equals the ink; paper themes give it its own colour. Accent is used for section labels, the active toolbar tab, checked boxes and the note bar's back link, and nothing else.
+Dark mode follows Obsidian (`.theme-dark`) and inverts the palette. In Mono the accent equals the ink; paper themes give it its own colour. Accent is used for section labels, the active toolbar tab, the done/won't-do mark and the note bar's back link, and nothing else.
+
+Late tints (semantic, see-through so they sit on any theme): `--dk-late-1` yellow for tasks due yesterday, `--dk-late-2` red for tasks due two or more days ago (dark mode uses lower opacity). On a tinted row the meta line, notes glyph and ··· use full ink so every text stays at least 4.5:1.
 
 ### Themes
 
@@ -61,8 +63,9 @@ Chrome is uppercase; task names keep the case they were typed in.
 |---|---|---|---|---|
 | `--dk-space-1` | 4px | | `--dk-stroke` | 1.5px (checkbox) |
 | `--dk-space-2` | 8px | | | |
-| `--dk-space-3` | 12px | | `--dk-check` | 14px |
+| `--dk-space-3` | 12px | | `--dk-radius` | 6px (late rows) |
 | `--dk-space-4` | 16px | | `--dk-hit` | 32px (tap target) |
+| | | | `--dk-row-pad` | 8px (late row inset) |
 | `--dk-space-5` | 22px (screen gutter) | | | |
 | `--dk-space-6` | 28px (between sections) | | | |
 | | | | `--dk-indent` | 26px (per sub-task level) |
@@ -73,8 +76,9 @@ Chrome is uppercase; task names keep the case they were typed in.
 |---|---|---|
 | Header | `ui.header(parent, { title, sub })` | big title, optional muted sub-line |
 | Section | `ui.section(parent, label)` | muted label (optional) above a list. Returns `{ el, list }`; `.is-hidden` hides it |
-| Checkbox | `ui.checkbox(parent, checked, onToggle)` | 14px square in a 32px hit area; filled when done |
-| Task | `ui.task(parent, node, { depth, meta, onToggle, onOpen, onMenu })` | checkbox, name, `≡` if it has notes, muted meta line, `···` menu |
+| Mark | `ui.mark(parent, node, onToggle)` | bullet-journal mark in a 32px hit area: `•` task, `×` done (accent); won't-do is `×` with the line struck |
+| Task | `ui.task(parent, node, { depth, meta, age, onToggle, onOpen, onMenu })` | mark, name, `≡` if it has notes, muted meta line, `···` menu; `age` = `late-1` / `late-2` tints the row |
+| Confirm | `ConfirmModal` | title, message, Cancel + warning button (used for Delete) |
 | Add input | `ui.addInput(parent, { placeholder, onSubmit })` | borderless entry line, muted `ADD TASK` placeholder |
 | Day row | `ui.dayRow(parent, { label, open, onToggle })` | `WED 23.12 … 2` (count hidden when 0). Returns `{ row, count }` |
 | Toolbar | `ui.toolbar(parent, items, onSelect)` | text buttons, or an icon button for items with `icon` |
@@ -82,7 +86,8 @@ Chrome is uppercase; task names keep the case they were typed in.
 
 ### States
 
-- Task done: `.dk-task.is-done` — filled checkbox, struck-through muted name.
+- Task open: `•`. Done: `.dk-task.is-done` — `×` in accent, name in normal ink. Won't do: `.dk-task.is-cancelled` — `×`, name and meta struck through and muted.
+- Late: `.dk-task.is-late-1` (due yesterday, yellow) / `.is-late-2` (older, red) — rounded tinted container, PENDING only.
 - Day row open: `.dk-day.is-open` — bold label.
 - Toolbar: inactive muted, `.dk-tool.is-active` in full ink and bold.
 - Section with nothing to show (PENDING): `.is-hidden`.
