@@ -48,6 +48,20 @@ Docket registers a launch link:
 
 In the Shortcuts app: **+** → *Add Action* → **Open URLs**, paste the link, name it, then *Share* → **Add to Home Screen**.
 
+## Capture from an iOS Shortcut
+
+A Shortcut can't reliably name files, so Docket names them: save a note into the planner folder with a `title:` line and Docket renames the file to that title and removes the line.
+
+Shortcut: **Ask for Input** → **Set Variable** `Task` → **Text** →  **Set Name** (anything ending in `.md`) → **Save File** to the planner folder, with this Text:
+
+```
+---
+date:
+done: false
+title: [Task]
+---
+```
+
 ## Install with BRAT
 
 1. Install and enable **BRAT** from Community plugins.

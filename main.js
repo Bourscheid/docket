@@ -131,6 +131,37 @@ function selectUnscheduled(tree) {
   return pick(tree, (n) => !n.date && !n.done, (n) => !!n.date || n.done, []);
 }
 
+/**
+ * Notes captured from outside Obsidian (e.g. an iOS Shortcut) carry their name in a
+ * `title:` frontmatter line, because the Shortcut can't reliably name the file.
+ * Returns { title, text } with the cleaned-up note text, or null if there's no title.
+ * Tolerates the misspelling `tittle:` and a closing `---` glued to the last line.
+ */
+function parseTitledNote(raw) {
+  const lines = String(raw).replace(/\r\n?/g, '\n').split('\n');
+  if (!lines.length || lines[0].trim() !== '---') return null;
+  let end = -1;
+  for (let i = 1; i < lines.length; i++) if (lines[i].trim() === '---') { end = i; break; }
+  let fm;
+  let body = '';
+  if (end === -1) {
+    fm = lines.slice(1).map((l) => l.replace(/\s*-{3}\s*$/, ''));
+  } else {
+    fm = lines.slice(1, end);
+    body = lines.slice(end + 1).join('\n');
+  }
+  const isTitle = (l) => /^\s*(title|tittle)\s*:/i.test(l);
+  const titleLine = fm.find(isTitle);
+  if (titleLine == null) return null;
+  let title = titleLine.replace(/^[^:]*:\s*/, '').trim();
+  if (/^(["']).*\1$/.test(title)) title = title.slice(1, -1).trim();
+  if (!sanitizeName(title)) return null;
+  const keep = fm.filter((l) => !isTitle(l) && l.trim() !== '');
+  if (!keep.some((l) => /^\s*date\s*:/.test(l))) keep.unshift('date:');
+  if (!keep.some((l) => /^\s*done\s*:/.test(l))) keep.push('done: false');
+  return { title, text: ['---', ...keep, '---', ''].join('\n') + body.replace(/^\n+/, '') };
+}
+
 function fmt(day, pattern) {
   const m = obsidian.moment;
   return m ? m(day, 'YYYY-MM-DD').format(pattern) : day;
@@ -457,7 +488,15 @@ class DocketPlugin extends Plugin {
     this.registerEvent(this.app.vault.on('rename', r));
     this.registerEvent(this.app.metadataCache.on('changed', r));
     this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.updateFocus()));
-    this.app.workspace.onLayoutReady(() => this.updateFocus());
+    this.app.workspace.onLayoutReady(() => {
+      this.updateFocus();
+      // Name captured notes once the vault is loaded, then whenever one arrives or changes
+      // (iCloud often creates the file first and fills it a moment later).
+      this.scanCaptured();
+      const onFile = (f) => this.queueCaptured(f);
+      this.registerEvent(this.app.vault.on('create', onFile));
+      this.registerEvent(this.app.vault.on('modify', onFile));
+    });
 
     // Keep the clock current; rebuild when the day rolls over.
     this.registerInterval(window.setInterval(() => {
@@ -527,6 +566,48 @@ class DocketPlugin extends Plugin {
     }, 150);
   }
 
+  inRoot(file) {
+    const root = normalizePath(this.settings.rootFolder);
+    return file instanceof TFile && file.extension === 'md'
+      && (file.path === root || file.path.startsWith(`${root}/`));
+  }
+
+  scanCaptured() {
+    for (const f of this.app.vault.getMarkdownFiles()) this.queueCaptured(f);
+  }
+
+  queueCaptured(file) {
+    if (!this.inRoot(file)) return;
+    this.captureTimers = this.captureTimers || new Map();
+    window.clearTimeout(this.captureTimers.get(file.path));
+    this.captureTimers.set(file.path, window.setTimeout(() => {
+      this.captureTimers.delete(file.path);
+      this.nameCaptured(file);
+    }, 400));
+  }
+
+  async nameCaptured(file) {
+    this.busy = this.busy || new Set();
+    if (this.busy.has(file) || !this.inRoot(file)) return;
+    this.busy.add(file);
+    try {
+      const raw = await this.app.vault.read(file);
+      const parsed = parseTitledNote(raw);
+      if (!parsed) return;
+      await this.app.vault.modify(file, parsed.text);
+      const name = sanitizeName(parsed.title);
+      const folder = file.parent ? file.parent.path : this.settings.rootFolder;
+      if (file.basename !== name) {
+        const base = this.uniqueBase(folder, name);
+        await this.app.fileManager.renameFile(file, normalizePath(`${folder}/${base}.md`));
+      }
+    } catch (e) {
+      console.error('Docket: could not name captured note', file.path, e);
+    } finally {
+      this.busy.delete(file);
+    }
+  }
+
   async ensureFolder(path) {
     const p = normalizePath(path);
     if (!this.app.vault.getAbstractFileByPath(p)) await this.app.vault.createFolder(p);
@@ -588,5 +669,5 @@ class DocketPlugin extends Plugin {
 
 module.exports = DocketPlugin;
 module.exports._logic = {
-  normDate, isDone, sanitizeName, buildTree, selectForDay, selectForDate, selectUnscheduled, todayStr, addDays,
+  parseTitledNote, normDate, isDone, sanitizeName, buildTree, selectForDay, selectForDate, selectUnscheduled, todayStr, addDays,
 };
