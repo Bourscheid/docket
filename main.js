@@ -404,6 +404,19 @@ const ui = {
     return { row, count };
   },
 
+  /** Top bar: a fixed strip above the screen with icon buttons on the right. */
+  topbar(parent, items, onSelect) {
+    const bar = parent.createDiv({ cls: 'dk-topbar' });
+    for (const it of items) {
+      const b = bar.createDiv({ cls: 'dk-top-btn' });
+      setIcon(b, it.icon);
+      b.setAttr('role', 'button');
+      b.setAttr('aria-label', it.aria);
+      b.onclick = () => onSelect(it.id);
+    }
+    return bar;
+  },
+
   /** Bottom toolbar of icon buttons (text buttons for items without `icon`). */
   toolbar(parent, items, onSelect) {
     const bar = parent.createDiv({ cls: 'dk-toolbar' });
@@ -425,7 +438,6 @@ const ui = {
 const TOOLS = [
   { id: 'capture', icon: 'inbox', aria: 'Inbox' },
   { id: 'week', icon: 'calendar-days', aria: 'Planner' },
-  { id: 'settings', icon: 'settings', aria: 'Settings' },
 ];
 
 const up = (s) => String(s).toUpperCase();
@@ -463,11 +475,9 @@ class DocketView extends ItemView {
     const c = this.contentEl;
     c.empty();
     c.addClass('docket-root');
+    ui.topbar(c, [{ id: 'settings', icon: 'settings', aria: 'Settings' }], () => this.plugin.openSettings());
     this.scrollEl = c.createDiv({ cls: 'dk-screen' });
-    this.toolEls = ui.toolbar(c, TOOLS, (id) => {
-      if (id === 'week' || id === 'capture') this.setMode(id);
-      else this.plugin.openSettings();
-    });
+    this.toolEls = ui.toolbar(c, TOOLS, (id) => this.setMode(id));
     this.render();
   }
 

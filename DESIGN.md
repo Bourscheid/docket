@@ -83,6 +83,7 @@ Chrome is uppercase; task names keep the case they were typed in.
 | Confirm | `ConfirmModal` | title, message, Cancel + warning button (used for Delete) |
 | Add input | `ui.addInput(parent, { placeholder, onSubmit })` | borderless entry line, muted `ADD TASK` placeholder |
 | Day row | `ui.dayRow(parent, { label, open, onToggle })` | `WED 23.12 … 2` (count hidden when 0). Returns `{ row, count }` |
+| Top bar | `ui.topbar(parent, items, onSelect)` | fixed strip above the screen, icon buttons on the right (Settings); takes the top safe area |
 | Toolbar | `ui.toolbar(parent, items, onSelect)` | floating pill (Figma-style) centred above the bottom edge: `--dk-surface` + `--dk-shadow`, 44px icon buttons; text buttons for items without `icon` |
 | Note bar | (plugin) | `< DOCKET` above a task note |
 
@@ -102,6 +103,8 @@ Chrome is uppercase; task names keep the case they were typed in.
 
 **Inbox**: title → add line → unscheduled tasks.
 
-**Toolbar**: icons for Inbox (`inbox`) · Planner (`calendar-days`) · Settings (`settings`). "Show Obsidian interface" lives in Docket's settings.
+**Top bar**: Settings (`settings`), top right.
+
+**Toolbar**: icons for Inbox (`inbox`) · Planner (`calendar-days`). "Show Obsidian interface" lives in Docket's settings.
 
 Rules: anything visible is built from components; components read only semantic tokens; new values become tokens first; no dividers, borders or ornaments.

@@ -236,7 +236,7 @@ body.theme-dark.docket-theme-cream .dk-note-bar {
   flex: 1 1 auto;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: var(--dk-space-6) var(--dk-space-5) var(--dk-space-6);
+  padding: var(--dk-space-1) var(--dk-space-5) var(--dk-space-6);
 }
 
 /* =====================================================================
@@ -363,6 +363,30 @@ body.theme-dark.docket-theme-cream .dk-note-bar {
 .dk-day.is-open .dk-day-label { font-weight: var(--dk-weight-bold); }
 .dk-day-body { padding: 0 0 var(--dk-space-4); }
 
+/* top bar: fixed strip above the scrolling screen */
+.dk-topbar {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--dk-space-1);
+  padding: var(--dk-space-2) var(--dk-space-3) 0;
+  background: var(--dk-bg);
+}
+.dk-top-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  color: var(--dk-fg-muted);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.dk-top-btn svg { width: 20px; height: 20px; stroke-width: 1.75; }
+.dk-top-btn:active { background: color-mix(in srgb, var(--dk-fg) 8%, transparent); }
+
 /* toolbar: floating pill, centred above the bottom edge */
 @supports not (color: color-mix(in srgb, red 50%, white)) {
   .docket-root, .theme-dark .docket-root { --dk-surface: var(--dk-bg); }
@@ -440,6 +464,6 @@ body.docket-focus .workspace-split.mod-right-split,
 body.docket-focus .workspace-leaf-content[data-type="docket-app"] > .view-header {
   display: none !important;
 }
-body.docket-focus .workspace-leaf-content[data-type="docket-app"] .dk-screen {
-  padding-top: calc(var(--dk-space-6) + env(safe-area-inset-top));
+body.docket-focus .workspace-leaf-content[data-type="docket-app"] .dk-topbar {
+  padding-top: calc(var(--dk-space-2) + env(safe-area-inset-top));
 }

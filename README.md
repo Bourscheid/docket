@@ -31,11 +31,11 @@ Planner/
 
 ## Screens
 
-Docket opens full screen and hides the rest of Obsidian. The look is minimal mono (see `DESIGN.md` for tokens and components). The bottom toolbar has three icon buttons:
+Docket opens full screen and hides the rest of Obsidian. The look is minimal mono (see `DESIGN.md` for tokens and components). A floating toolbar at the bottom switches screens, and a gear at the top right opens settings:
 
 - **Inbox** (tray icon): quick entry of unscheduled tasks, plus the unscheduled list.
 - **Planner** (calendar icon): PENDING (overdue, only when there is any), TODAY with "ADD TASK", then a row per upcoming day with its task count (tap to expand).
-- **Settings icon**: theme (Mono plus eight paper colours, each with a dark version), planner folder, days to list, and **Show Obsidian interface** to bring Obsidian's tabs and menus back. Inbox or Planner return to full screen.
+- **Settings** (gear, top right): theme (Mono plus eight paper colours, each with a dark version), planner folder, days to list, and **Show Obsidian interface** to bring Obsidian's tabs and menus back. Inbox or Planner return to full screen.
 
 Tasks use bullet-journal marks: `•` task, `○` event (has a time), `×` done, struck through = won't do, `>` migrated (left behind on a day when the task moves to a later one). Type a time first to create an event: `07:30 dentista`. Tap the mark to complete or reopen a task, its name to open the note in Obsidian's editor (still full screen; "< DOCKET" at the top goes back), and **···** to schedule, move to today, migrate to the next day, set or remove a time, unschedule, add a sub-task, mark as won't do, or delete (moves the file, and any sub-tasks, to the trash). Overdue tasks are tinted: yellow when due yesterday, red when older.
 
