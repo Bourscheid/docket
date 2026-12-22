@@ -376,8 +376,9 @@ body.theme-dark.docket-theme-cream .dk-note-bar {
   -webkit-tap-highlight-color: transparent;
 }
 .dk-tool.is-active { color: var(--dk-accent); font-weight: var(--dk-weight-bold); }
-.dk-tool.is-icon { flex: 0 0 var(--dk-hit); display: flex; justify-content: center; }
-.dk-tool.is-icon svg { width: 18px; height: 18px; }
+.dk-tool.is-icon { display: flex; justify-content: center; align-items: center; min-height: 44px; padding: 0; }
+.dk-tool.is-icon svg { width: 22px; height: 22px; stroke-width: 1.75; }
+.dk-tool.is-icon.is-active svg { stroke-width: 2.25; }
 
 /* note bar (shown above a task note opened from Docket) */
 .docket-note-bar { display: none; }

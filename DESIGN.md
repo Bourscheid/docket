@@ -81,7 +81,7 @@ Chrome is uppercase; task names keep the case they were typed in.
 | Confirm | `ConfirmModal` | title, message, Cancel + warning button (used for Delete) |
 | Add input | `ui.addInput(parent, { placeholder, onSubmit })` | borderless entry line, muted `ADD TASK` placeholder |
 | Day row | `ui.dayRow(parent, { label, open, onToggle })` | `WED 23.12 … 2` (count hidden when 0). Returns `{ row, count }` |
-| Toolbar | `ui.toolbar(parent, items, onSelect)` | text buttons, or an icon button for items with `icon` |
+| Toolbar | `ui.toolbar(parent, items, onSelect)` | equal-width icon buttons (22px, 44px tall); text buttons for items without `icon` |
 | Note bar | (plugin) | `< DOCKET` above a task note |
 
 ### States
@@ -91,7 +91,7 @@ Chrome is uppercase; task names keep the case they were typed in.
 - Migrated: `.dk-task.is-migrated` — `>` ghost on the day a task was moved away from, muted, meta `→ DD.MM`.
 - Late: `.dk-task.is-late-1` (due yesterday, yellow) / `.is-late-2` (older, red) — rounded tinted container, PENDING only.
 - Day row open: `.dk-day.is-open` — bold label.
-- Toolbar: inactive muted, `.dk-tool.is-active` in full ink and bold.
+- Toolbar: inactive muted, `.dk-tool.is-active` in accent with a heavier stroke.
 - Section with nothing to show (PENDING): `.is-hidden`.
 
 ## Screens
@@ -100,6 +100,6 @@ Chrome is uppercase; task names keep the case they were typed in.
 
 **Inbox**: title → add line → unscheduled tasks.
 
-**Toolbar**: INBOX · PLANNER · settings icon. "Show Obsidian interface" lives in Docket's settings.
+**Toolbar**: icons for Inbox (`inbox`) · Planner (`calendar-days`) · Settings (`settings`). "Show Obsidian interface" lives in Docket's settings.
 
 Rules: anything visible is built from components; components read only semantic tokens; new values become tokens first; no dividers, borders or ornaments.

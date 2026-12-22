@@ -404,7 +404,7 @@ const ui = {
     return { row, count };
   },
 
-  /** Bottom toolbar: text buttons, or an icon button when the item has `icon`. */
+  /** Bottom toolbar of icon buttons (text buttons for items without `icon`). */
   toolbar(parent, items, onSelect) {
     const bar = parent.createDiv({ cls: 'dk-toolbar' });
     const els = {};
@@ -423,8 +423,8 @@ const ui = {
 /* ---------- the app view ---------- */
 
 const TOOLS = [
-  { id: 'capture', label: 'INBOX', aria: 'Inbox' },
-  { id: 'week', label: 'PLANNER', aria: 'Planner' },
+  { id: 'capture', icon: 'inbox', aria: 'Inbox' },
+  { id: 'week', icon: 'calendar-days', aria: 'Planner' },
   { id: 'settings', icon: 'settings', aria: 'Settings' },
 ];
 
