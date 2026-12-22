@@ -28,16 +28,16 @@ Planner/
 
 ## Screens
 
-Docket opens full screen and hides the rest of Obsidian. A bottom toolbar switches screens:
+Docket opens full screen and hides the rest of Obsidian. The look is an industrial mono style (see `DESIGN.md` for tokens and components). A bottom toolbar switches screens:
 
-- **Week**: today expanded with its tasks, the following days as rows (tap to expand). If nothing is dated today, today lists unfinished tasks from earlier days. "Add a new task…" under a day creates a task dated that day.
-- **Capture**: quick entry of unscheduled tasks, plus the list of unscheduled tasks.
-- **Settings**: planner folder and how many days to list.
-- **Obsidian**: shows Obsidian's interface again. Tapping Week or Capture goes back to full screen.
+- **CAPTURE**: boxed quick entry of unscheduled tasks, plus the UNSCHEDULED list.
+- **WEEK**: header with date and status, PENDING (overdue) always on top, TODAY with "> ADD TASK_", then a row per upcoming day with its task count (tap to expand).
+- **SET**: planner folder and how many days to list.
+- **OBS**: shows Obsidian's interface again. CAPTURE or WEEK go back to full screen.
 
-Tap a task's checkbox to complete it, its name to open the note in Obsidian's editor (still full screen; "‹ Docket" at the top goes back), and **⋯** to schedule, unschedule or add a sub-task.
+Tap a task's checkbox to complete it, its name to open the note in Obsidian's editor (still full screen; "< DOCKET" at the top goes back), and **···** to schedule, move to today, unschedule or add a sub-task.
 
-Font: Barlow (SIL Open Font License 1.1, see `FONT-LICENSE.txt`).
+Font: Space Mono (SIL Open Font License 1.1, see `FONT-LICENSE.txt`).
 
 ## Home Screen shortcut (iPhone/iPad)
 

@@ -217,23 +217,166 @@ class DateModal extends Modal {
   onClose() { this.contentEl.empty(); }
 }
 
+/* ---------- UI components ----------
+ * Small render functions that every screen is built from. Each one creates a
+ * `dk-<name>` element styled only through the design tokens in styles.css.
+ * See DESIGN.md for the catalogue.
+ */
+
+const ui = {
+  /** Horizontal rule. Dashed by default, solid with { solid: true }. */
+  rule(parent, opts = {}) {
+    return parent.createDiv({ cls: `dk-rule${opts.solid ? ' is-solid' : ''}` });
+  },
+
+  /** A row whose parts are spread edge to edge: "LEFT      /      RIGHT". */
+  split(parent, parts, cls) {
+    const row = parent.createDiv({ cls: `dk-split${cls ? ` ${cls}` : ''}` });
+    for (const part of parts) row.createSpan({ cls: 'dk-split-part', text: part });
+    return row;
+  },
+
+  /** Inverted label: ( A / B / C ). */
+  tag(parent, parts) {
+    return parent.createSpan({ cls: 'dk-tag', text: `( ${parts.join(' / ')} )` });
+  },
+
+  /** Round count badge, always two digits. */
+  badge(parent, n) {
+    return parent.createSpan({ cls: 'dk-badge', text: pad(n) });
+  },
+
+  /** Screen header: top line, tag + clock, big title, dashed rule. */
+  header(parent, { left, right, tag, title }) {
+    const el = parent.createDiv({ cls: 'dk-header' });
+    ui.split(el, [left, right], 'dk-header-top');
+    const mid = el.createDiv({ cls: 'dk-split dk-header-mid' });
+    ui.tag(mid, tag);
+    const clock = mid.createSpan({ cls: 'dk-clock' });
+    el.createDiv({ cls: 'dk-title', text: title });
+    ui.rule(el);
+    return { el, clock };
+  },
+
+  /** Section heading: ● LABEL ............ (NN), then a dashed rule. */
+  section(parent, label) {
+    const el = parent.createDiv({ cls: 'dk-section' });
+    const head = el.createDiv({ cls: 'dk-section-head' });
+    const l = head.createSpan({ cls: 'dk-section-label' });
+    l.createSpan({ cls: 'dk-dot' });
+    l.createSpan({ text: label });
+    const badge = ui.badge(head, 0);
+    ui.rule(el);
+    const list = el.createDiv({ cls: 'dk-list' });
+    return { el, badge, list };
+  },
+
+  /** Square checkbox with a generous hit area. */
+  checkbox(parent, checked, onToggle) {
+    const hit = parent.createDiv({ cls: 'dk-check' });
+    hit.setAttr('role', 'checkbox');
+    hit.setAttr('aria-checked', String(!!checked));
+    const box = hit.createDiv({ cls: 'dk-check-box' });
+    if (checked) { hit.addClass('is-on'); setIcon(box, 'check'); }
+    hit.onclick = onToggle;
+    return hit;
+  },
+
+  /** One task line: checkbox, title (+ notes glyph), optional meta line, ··· menu. */
+  task(parent, node, { depth = 0, meta, onToggle, onOpen, onMenu }) {
+    const row = parent.createDiv({ cls: 'dk-task' });
+    if (node.done) row.addClass('is-done');
+    row.style.paddingLeft = `calc(var(--dk-indent) * ${depth})`;
+    ui.checkbox(row, node.done, onToggle);
+    const main = row.createDiv({ cls: 'dk-task-main' });
+    const title = main.createDiv({ cls: 'dk-task-title' });
+    title.createSpan({ text: node.name });
+    if (node.hasNotes) title.createSpan({ cls: 'dk-notes', text: '≡', attr: { 'aria-label': 'Has notes' } });
+    if (meta) main.createDiv({ cls: 'dk-meta', text: meta });
+    main.onclick = onOpen;
+    const more = row.createDiv({ cls: 'dk-more', text: '···' });
+    more.setAttr('role', 'button');
+    more.setAttr('aria-label', 'Task actions');
+    more.onclick = onMenu;
+    return row;
+  },
+
+  /** Task entry. Plain "> ADD TASK_" line, or a boxed field with { boxed: true }. */
+  addInput(parent, { placeholder, boxed, onSubmit }) {
+    const wrap = parent.createDiv({ cls: `dk-add${boxed ? ' is-boxed' : ''}` });
+    if (boxed) wrap.createSpan({ cls: 'dk-add-prompt', text: '>' });
+    const input = wrap.createEl('input', { type: 'text', cls: 'dk-add-input' });
+    input.placeholder = placeholder;
+    input.setAttr('enterkeyhint', 'done');
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const v = input.value;
+      if (!sanitizeName(v)) return;
+      input.value = '';
+      onSubmit(v);
+    });
+    return input;
+  },
+
+  /** Collapsible day line: "WED / 23.12 .......... 02 >". */
+  dayRow(parent, { label, open, onToggle }) {
+    const row = parent.createDiv({ cls: 'dk-day' });
+    if (open) row.addClass('is-open');
+    row.setAttr('role', 'button');
+    row.setAttr('aria-expanded', String(!!open));
+    row.createSpan({ cls: 'dk-day-label', text: label });
+    const count = row.createSpan({ cls: 'dk-day-count' });
+    row.onclick = onToggle;
+    return { row, count };
+  },
+
+  /** Muted one-line placeholder for empty lists. */
+  empty(parent, text) {
+    return parent.createDiv({ cls: 'dk-empty', text });
+  },
+
+  /** Bottom toolbar of text buttons; the active one is inverted. */
+  toolbar(parent, items, onSelect) {
+    const bar = parent.createDiv({ cls: 'dk-toolbar' });
+    const els = {};
+    for (const it of items) {
+      const b = bar.createDiv({ cls: 'dk-tool', text: it.label });
+      b.setAttr('role', 'button');
+      b.setAttr('aria-label', it.aria || it.label);
+      b.onclick = () => onSelect(it.id);
+      els[it.id] = b;
+    }
+    return els;
+  },
+};
+
 /* ---------- the app view ---------- */
 
 const TOOLS = [
-  { id: 'capture', icon: 'inbox', label: 'Capture' },
-  { id: 'week', icon: 'calendar-days', label: 'Week' },
-  { id: 'settings', icon: 'settings', label: 'Settings' },
-  { id: 'exit', icon: 'log-out', label: 'Obsidian' },
+  { id: 'capture', label: 'CAPTURE', aria: 'Capture' },
+  { id: 'week', label: 'WEEK', aria: 'Week' },
+  { id: 'settings', label: 'SET', aria: 'Settings' },
+  { id: 'exit', label: 'OBS', aria: 'Show Obsidian' },
 ];
+
+const up = (s) => String(s).toUpperCase();
+
+function daysAgo(day, today) {
+  const [y1, m1, d1] = day.split('-').map(Number);
+  const [y2, m2, d2] = today.split('-').map(Number);
+  const n = Math.round((new Date(y2, m2 - 1, d2) - new Date(y1, m1 - 1, d1)) / 86400000);
+  if (n === 1) return 'YESTERDAY';
+  return `${n} DAYS AGO`;
+}
 
 class DocketView extends ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
     this.mode = 'week';
-    this.expanded = new Set(); // days (other than today) the user opened
-    this.lists = [];
-    this.dateEls = [];
+    this.expanded = new Set(); // upcoming days the user opened
+    this.slots = null;
   }
 
   getViewType() { return VIEW_TYPE; }
@@ -252,9 +395,12 @@ class DocketView extends ItemView {
     const c = this.contentEl;
     c.empty();
     c.addClass('docket-root');
-    this.scrollEl = c.createDiv({ cls: 'docket-scroll' });
-    this.toolbarEl = c.createDiv({ cls: 'docket-toolbar' });
-    this.buildToolbar();
+    this.scrollEl = c.createDiv({ cls: 'dk-screen' });
+    this.toolEls = ui.toolbar(c, TOOLS, (id) => {
+      if (id === 'week' || id === 'capture') this.setMode(id);
+      else if (id === 'settings') this.plugin.openSettings();
+      else this.plugin.exitFocus();
+    });
     this.render();
   }
 
@@ -271,148 +417,141 @@ class DocketView extends ItemView {
     }
   }
 
-  buildToolbar() {
-    this.toolEls = {};
-    for (const t of TOOLS) {
-      const b = this.toolbarEl.createDiv({ cls: 'docket-tool' });
-      b.setAttr('role', 'button');
-      b.setAttr('aria-label', t.label);
-      setIcon(b.createDiv({ cls: 'docket-tool-icon' }), t.icon);
-      b.createDiv({ cls: 'docket-tool-label', text: t.label });
-      b.onclick = () => {
-        if (t.id === 'week' || t.id === 'capture') this.setMode(t.id);
-        else if (t.id === 'settings') this.plugin.openSettings();
-        else this.plugin.exitFocus();
-      };
-      this.toolEls[t.id] = b;
-    }
-  }
-
-  /** Full rebuild: structure, inputs and lists. */
+  /** Full rebuild of the screen's structure (inputs included). */
   render() {
     if (!this.scrollEl) return;
     for (const [id, el] of Object.entries(this.toolEls)) el.toggleClass('is-active', id === this.mode);
     this.lastDay = todayStr();
     this.scrollEl.empty();
-    this.lists = [];
-    this.dateEls = [];
+    this.slots = { days: [] };
     if (this.mode === 'capture') this.renderCapture();
     else this.renderWeek();
     this.refresh();
   }
 
   renderWeek() {
+    const el = this.scrollEl;
     const today = this.lastDay;
-    const n = Math.max(0, Math.min(13, Number(this.plugin.settings.daysAhead) || 0));
-    for (let i = 0; i <= n; i++) {
-      const day = addDays(today, i);
-      const isToday = i === 0;
-      const open = isToday || this.expanded.has(day);
-      const block = this.scrollEl.createDiv({ cls: 'docket-day' });
-      if (open) block.addClass('is-open');
-      if (isToday) block.addClass('is-today');
+    const s = this.slots;
+    const h = ui.header(el, {
+      left: '/ DOCKET',
+      right: '> PLANNER',
+      tag: [up(fmt(today, 'ddd')), fmt(today, 'DD.MM'), `W${fmt(today, 'WW')}`],
+      title: up(fmt(today, 'dddd')),
+    });
+    s.clock = h.clock;
+    s.status = el.createDiv();
 
-      const name = block.createDiv({ cls: 'docket-day-name', text: fmt(day, 'dddd') });
-      if (!isToday) {
-        name.setAttr('role', 'button');
-        name.onclick = () => {
+    s.pending = ui.section(el, 'PENDING');
+    s.today = ui.section(el, 'TODAY');
+    ui.addInput(s.today.el, {
+      placeholder: '> ADD TASK_',
+      onSubmit: (v) => this.plugin.createTask(this.plugin.settings.rootFolder, v, today),
+    });
+
+    const days = el.createDiv({ cls: 'dk-days' });
+    const n = Math.max(0, Math.min(13, Number(this.plugin.settings.daysAhead) || 0));
+    for (let i = 1; i <= n; i++) {
+      const day = addDays(today, i);
+      const open = this.expanded.has(day);
+      const r = ui.dayRow(days, {
+        label: `${up(fmt(day, 'ddd'))} / ${fmt(day, 'DD.MM')}`,
+        open,
+        onToggle: () => {
           if (this.expanded.has(day)) this.expanded.delete(day); else this.expanded.add(day);
           this.render();
-        };
+        },
+      });
+      const slot = { day, count: r.count, list: null };
+      if (open) {
+        const body = days.createDiv({ cls: 'dk-day-body' });
+        slot.list = body.createDiv({ cls: 'dk-list' });
+        ui.addInput(body, {
+          placeholder: '> ADD TASK_',
+          onSubmit: (v) => this.plugin.createTask(this.plugin.settings.rootFolder, v, day),
+        });
       }
-      if (!open) continue;
-
-      const date = block.createDiv({ cls: 'docket-day-date' });
-      this.dateEls.push({ el: date, day, isToday });
-      const list = block.createDiv({ cls: 'docket-list' });
-      this.lists.push({ el: list, kind: isToday ? 'today' : 'date', day });
-      this.addInput(block, (v) => this.plugin.createTask(this.plugin.settings.rootFolder, v, day));
+      s.days.push(slot);
     }
   }
 
   renderCapture() {
-    const block = this.scrollEl.createDiv({ cls: 'docket-day is-open is-today' });
-    block.createDiv({ cls: 'docket-day-name', text: 'Capture' });
-    block.createDiv({ cls: 'docket-day-date', text: 'Unscheduled' });
-    this.addInput(block, (v) => this.plugin.createTask(this.plugin.settings.rootFolder, v, null), true);
-    const list = block.createDiv({ cls: 'docket-list' });
-    this.lists.push({ el: list, kind: 'capture' });
-  }
-
-  addInput(parent, onAdd, top) {
-    const input = parent.createEl('input', { type: 'text', cls: 'docket-add' });
-    if (top) input.addClass('is-top');
-    input.placeholder = 'Add a new task…';
-    input.setAttr('enterkeyhint', 'done');
-    input.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter') return;
-      e.preventDefault();
-      const v = input.value;
-      if (!sanitizeName(v)) return;
-      input.value = '';
-      onAdd(v);
+    const el = this.scrollEl;
+    const s = this.slots;
+    const h = ui.header(el, {
+      left: '/ DOCKET', right: '> INBOX', tag: ['CAPTURE', 'UNSCHEDULED'], title: 'CAPTURE',
     });
-    return input;
+    s.clock = h.clock;
+    ui.split(el, ['INPUT', '/', 'LOGGED LOCALLY'], 'dk-status');
+    ui.addInput(el, {
+      boxed: true,
+      placeholder: 'New task…',
+      onSubmit: (v) => this.plugin.createTask(this.plugin.settings.rootFolder, v, null),
+    });
+    s.capture = ui.section(el, 'UNSCHEDULED');
   }
 
-  /** Refill dates and task lists only, so inputs keep focus while typing. */
+  /** Refill clock, counts and lists only, so inputs keep focus while typing. */
   refresh() {
-    if (!this.scrollEl) return;
-    for (const d of this.dateEls) {
-      d.el.setText(d.isToday
-        ? `${fmt(d.day, 'MMMM D, YYYY')} — ${obsidian.moment ? obsidian.moment().format('HH:mm') : ''}`
-        : fmt(d.day, 'MMMM D, YYYY'));
-    }
-    if (!this.lists.length) return;
+    const s = this.slots;
+    if (!s) return;
+    const m = obsidian.moment;
+    if (s.clock) s.clock.setText(m ? m().format('HH:mm') : '');
     const tree = buildTree(this.app, this.plugin.settings.rootFolder);
-    for (const l of this.lists) {
-      l.el.empty();
-      let items;
-      if (l.kind === 'capture') {
-        items = selectUnscheduled(tree);
-      } else if (l.kind === 'today') {
-        const r = selectForDay(tree, l.day);
-        items = r.items;
-        if (r.mode === 'overdue' && items.length) {
-          l.el.createDiv({ cls: 'docket-note', text: 'Unfinished from earlier' });
-        }
-      } else {
-        items = selectForDate(tree, l.day);
-      }
-      for (const item of items) this.renderRow(l.el, item.node, 0, item.trail);
+    const today = this.lastDay;
+
+    if (s.capture) {
+      const items = selectUnscheduled(tree);
+      s.capture.badge.setText(pad(items.length));
+      this.fill(s.capture.list, items, null, 'INBOX EMPTY');
+      return;
+    }
+
+    const pending = pick(tree, (n) => !n.done && !!n.date && n.date < today, null, []);
+    const todays = selectForDate(tree, today);
+    const open = todays.filter((i) => !i.node.done).length;
+    const done = todays.length - open;
+    s.status.empty();
+    ui.split(s.status, [
+      `OPEN: ${pad(open)}`, `DONE: ${pad(done)}`, `STATUS: > ${pending.length ? 'BEHIND' : 'CLEAR'}`,
+    ], 'dk-status');
+
+    s.pending.badge.setText(pad(pending.length));
+    this.fill(s.pending.list, pending, null, 'NONE', (node) => `/ ${fmt(node.date, 'DD.MM')} · ${daysAgo(node.date, today)}`);
+    s.today.badge.setText(pad(todays.length));
+    this.fill(s.today.list, todays, today, 'NOTHING SCHEDULED');
+
+    for (const d of s.days) {
+      const items = selectForDate(tree, d.day);
+      d.count.setText(items.length ? `${pad(items.length)} >` : '00');
+      d.count.toggleClass('is-zero', !items.length);
+      if (d.list) this.fill(d.list, items, d.day, 'NOTHING SCHEDULED');
     }
   }
 
-  renderRow(container, node, depth, trail) {
-    const plugin = this.plugin;
-    const row = container.createDiv({ cls: 'docket-row' });
-    row.style.paddingLeft = `${depth * 28}px`;
-
-    const check = row.createDiv({ cls: 'docket-check' });
-    check.setAttr('role', 'checkbox');
-    check.setAttr('aria-checked', String(node.done));
-    if (node.done) { check.addClass('is-done'); setIcon(check, 'check'); }
-    check.onclick = () => plugin.setDone(node.file, !node.done);
-
-    const main = row.createDiv({ cls: 'docket-main' });
-    if (trail && trail.length) main.createDiv({ cls: 'docket-trail', text: trail.join(' › ') });
-    const title = main.createDiv({ cls: 'docket-title' });
-    title.createSpan({ text: node.name });
-    if (node.done) title.addClass('is-done');
-    if (node.hasNotes) {
-      const icon = title.createSpan({ cls: 'docket-notes-icon' });
-      icon.setAttr('aria-label', 'Has notes');
-      setIcon(icon, 'align-left');
+  /** Renders picked items (with their sub-tasks) into a list. */
+  fill(list, items, ctxDay, emptyText, metaFor) {
+    list.empty();
+    if (!items.length) { ui.empty(list, `/ ${emptyText}`); return; }
+    for (const { node, trail } of items) {
+      const parts = [];
+      if (trail && trail.length) parts.push(`/ ${up(trail.join(' / '))}`);
+      if (metaFor) parts.push(metaFor(node));
+      this.renderNode(list, node, 0, ctxDay, parts.join('  '));
     }
-    main.onclick = () => plugin.openNote(node.file);
+  }
 
-    const more = row.createDiv({ cls: 'docket-more' });
-    more.setAttr('role', 'button');
-    more.setAttr('aria-label', 'Task actions');
-    setIcon(more, 'more-horizontal');
-    more.onclick = (evt) => this.showMenu(evt, node);
-
-    for (const child of node.children) this.renderRow(container, child, depth + 1, null);
+  renderNode(list, node, depth, ctxDay, meta) {
+    const plugin = this.plugin;
+    const ownMeta = meta || (node.date && node.date !== ctxDay ? `/ ${fmt(node.date, 'DD.MM')}` : '');
+    ui.task(list, node, {
+      depth,
+      meta: ownMeta,
+      onToggle: () => plugin.setDone(node.file, !node.done),
+      onOpen: () => plugin.openNote(node.file),
+      onMenu: (evt) => this.showMenu(evt, node),
+    });
+    for (const child of node.children) this.renderNode(list, child, depth + 1, ctxDay, '');
   }
 
   showMenu(evt, node) {
@@ -424,6 +563,10 @@ class DocketView extends ItemView {
     if (node.date) {
       menu.addItem((i) => i.setTitle('Unschedule').setIcon('calendar-x')
         .onClick(() => plugin.setDate(node.file, null)));
+    }
+    if (node.date && node.date < todayStr() && !node.done) {
+      menu.addItem((i) => i.setTitle('Move to today').setIcon('calendar-check')
+        .onClick(() => plugin.setDate(node.file, todayStr())));
     }
     menu.addItem((i) => i.setTitle('Add sub-task…').setIcon('plus')
       .onClick(() => new NameModal(this.app, `Sub-task of “${node.name}”`,
@@ -566,13 +709,12 @@ class DocketPlugin extends Plugin {
     if (!el) return;
     el.addClass('docket-note-leaf');
     if (el.querySelector(':scope > .docket-note-bar')) return;
-    const bar = createDiv({ cls: 'docket-note-bar' });
+    const bar = createDiv({ cls: 'docket-note-bar dk-note-bar' });
     el.prepend(bar);
-    const back = bar.createDiv({ cls: 'docket-note-back' });
+    const back = bar.createDiv({ cls: 'dk-note-back', text: '< DOCKET' });
     back.setAttr('role', 'button');
     back.setAttr('aria-label', 'Back to Docket');
-    setIcon(back.createSpan({ cls: 'docket-note-back-icon' }), 'chevron-left');
-    back.createSpan({ text: 'Docket' });
+    bar.createSpan({ cls: 'dk-note-label', text: '/ NOTE' });
     back.onclick = () => this.backToDocket();
   }
 
@@ -733,5 +875,5 @@ class DocketPlugin extends Plugin {
 
 module.exports = DocketPlugin;
 module.exports._logic = {
-  parseTitledNote, normDate, isDone, sanitizeName, buildTree, selectForDay, selectForDate, selectUnscheduled, todayStr, addDays,
+  daysAgo, parseTitledNote, normDate, isDone, sanitizeName, buildTree, selectForDay, selectForDate, selectUnscheduled, todayStr, addDays,
 };
