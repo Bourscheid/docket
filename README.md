@@ -11,6 +11,8 @@ Tasks live in the `Planner` folder (changeable in settings):
 date: 2026-12-21   # empty = unscheduled
 done: false
 cancelled: true    # optional: "won't do"
+time: "07:30"      # optional: makes it an event (○)
+migrated: [2026-12-20]  # set by Docket: days it was moved away from (>)
 ---
 Notes about the task…
 ```
@@ -35,7 +37,7 @@ Docket opens full screen and hides the rest of Obsidian. The look is minimal mon
 - **PLANNER**: PENDING (overdue, only when there is any), TODAY with "ADD TASK", then a row per upcoming day with its task count (tap to expand).
 - **Settings icon**: theme (Mono plus eight paper colours, each with a dark version), planner folder, days to list, and **Show Obsidian interface** to bring Obsidian's tabs and menus back. INBOX or PLANNER return to full screen.
 
-Tasks use bullet-journal marks: `•` task, `×` done, struck through = won't do. Tap the mark to complete or reopen a task, its name to open the note in Obsidian's editor (still full screen; "< DOCKET" at the top goes back), and **···** to schedule, move to today, unschedule, add a sub-task, mark as won't do, or delete (moves the file, and any sub-tasks, to the trash). Overdue tasks are tinted: yellow when due yesterday, red when older.
+Tasks use bullet-journal marks: `•` task, `○` event (has a time), `×` done, struck through = won't do, `>` migrated (left behind on a day when the task moves to a later one). Type a time first to create an event: `07:30 dentista`. Tap the mark to complete or reopen a task, its name to open the note in Obsidian's editor (still full screen; "< DOCKET" at the top goes back), and **···** to schedule, move to today, migrate to the next day, set or remove a time, unschedule, add a sub-task, mark as won't do, or delete (moves the file, and any sub-tasks, to the trash). Overdue tasks are tinted: yellow when due yesterday, red when older.
 
 Font: Space Mono (SIL Open Font License 1.1, see `FONT-LICENSE.txt`).
 

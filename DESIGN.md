@@ -76,8 +76,8 @@ Chrome is uppercase; task names keep the case they were typed in.
 |---|---|---|
 | Header | `ui.header(parent, { title, sub })` | big title, optional muted sub-line |
 | Section | `ui.section(parent, label)` | muted label (optional) above a list. Returns `{ el, list }`; `.is-hidden` hides it |
-| Mark | `ui.mark(parent, node, onToggle)` | bullet-journal mark in a 32px hit area: `•` task, `×` done (accent); won't-do is `×` with the line struck |
-| Task | `ui.task(parent, node, { depth, meta, age, onToggle, onOpen, onMenu })` | mark, name, `≡` if it has notes, muted meta line, `···` menu; `age` = `late-1` / `late-2` tints the row |
+| Mark | `ui.mark(parent, node, onToggle, ghost)` | bullet-journal mark in a 32px hit area: `•` task, `○` event (has a time), `×` done (accent), `×` struck = won't do, `>` migrated (ghost, not tappable) |
+| Task | `ui.task(parent, node, { depth, meta, age, ghost, onToggle, onOpen, onMenu })` | mark, muted time (events), name, `≡` if it has notes, muted meta line, `···` menu; `age` = `late-1` / `late-2` tints the row; `ghost` renders the migrated `>` copy |
 | Confirm | `ConfirmModal` | title, message, Cancel + warning button (used for Delete) |
 | Add input | `ui.addInput(parent, { placeholder, onSubmit })` | borderless entry line, muted `ADD TASK` placeholder |
 | Day row | `ui.dayRow(parent, { label, open, onToggle })` | `WED 23.12 … 2` (count hidden when 0). Returns `{ row, count }` |
@@ -87,6 +87,8 @@ Chrome is uppercase; task names keep the case they were typed in.
 ### States
 
 - Task open: `•`. Done: `.dk-task.is-done` — `×` in accent, name in normal ink. Won't do: `.dk-task.is-cancelled` — `×`, name and meta struck through and muted.
+- Event: `○` + muted `HH:MM` before the name; timed items sort first in a day.
+- Migrated: `.dk-task.is-migrated` — `>` ghost on the day a task was moved away from, muted, meta `→ DD.MM`.
 - Late: `.dk-task.is-late-1` (due yesterday, yellow) / `.is-late-2` (older, red) — rounded tinted container, PENDING only.
 - Day row open: `.dk-day.is-open` — bold label.
 - Toolbar: inactive muted, `.dk-tool.is-active` in full ink and bold.

@@ -296,8 +296,13 @@ body.theme-dark.docket-theme-cream .dk-note-bar {
 .dk-task.is-late-1 > .dk-mark,
 .dk-task.is-late-2 > .dk-mark { margin-left: calc(var(--dk-hit) / -2 + 6px + var(--dk-row-pad)); }
 .dk-task.is-late-1 .dk-meta, .dk-task.is-late-1 .dk-more, .dk-task.is-late-1 .dk-notes,
-.dk-task.is-late-2 .dk-meta, .dk-task.is-late-2 .dk-more, .dk-task.is-late-2 .dk-notes { color: var(--dk-fg); }
+.dk-task.is-late-2 .dk-meta, .dk-task.is-late-2 .dk-more, .dk-task.is-late-2 .dk-notes,
+.dk-task.is-late-1 .dk-time, .dk-task.is-late-2 .dk-time { color: var(--dk-fg); }
 .dk-notes { margin-left: var(--dk-space-2); color: var(--dk-fg-muted); }
+.dk-time { margin-right: var(--dk-space-3); color: var(--dk-fg-muted); font-size: var(--dk-text-sm); }
+.dk-task.is-migrated .dk-task-title,
+.dk-task.is-migrated .dk-mark { color: var(--dk-fg-muted); }
+.dk-task.is-migrated .dk-mark { cursor: default; }
 .dk-meta {
   font-size: var(--dk-text-xs);
   letter-spacing: var(--dk-track-label);

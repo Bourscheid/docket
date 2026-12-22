@@ -68,6 +68,46 @@ function normDate(v) {
 
 function isDone(v) { return v === true || v === 'true'; }
 
+/** "HH:MM" from "7:30", "07:30", "7.30", "7h30", or a YAML sexagesimal number (450 = 07:30). */
+function normTime(v) {
+  if (v == null || v === '') return null;
+  if (typeof v === 'number' && isFinite(v)) {
+    const h = Math.floor(v / 60);
+    const m = v % 60;
+    return h < 24 ? `${pad(h)}:${pad(m)}` : null;
+  }
+  const m = String(v).trim().match(/^(\d{1,2})[:.h](\d{2})$/);
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null;
+  return `${pad(Number(m[1]))}:${m[2]}`;
+}
+
+/** Splits a leading time off a typed task: "07:30 dentista" → { time: "07:30", name: "dentista" }. */
+function splitTime(raw) {
+  const m = String(raw || '').trim().match(/^(\d{1,2}[:.h]\d{2})\s+(.+)$/);
+  const time = m ? normTime(m[1]) : null;
+  return time ? { time, name: m[2] } : { time: null, name: raw };
+}
+
+function normDates(v) {
+  const list = Array.isArray(v) ? v : v == null ? [] : [v];
+  return list.map(normDate).filter(Boolean);
+}
+
+/** Timed items first (by time), then the rest in their existing order. */
+function byTime(items) {
+  return items
+    .map((it, i) => ({ it, i }))
+    .sort((a, b) => {
+      const ta = a.it.node.time;
+      const tb = b.it.node.time;
+      if (ta && tb) return ta.localeCompare(tb) || a.i - b.i;
+      if (ta) return -1;
+      if (tb) return 1;
+      return a.i - b.i;
+    })
+    .map((x) => x.it);
+}
+
 function sanitizeName(name) {
   return String(name || '')
     .replace(/[\\/:*?"<>|#^[\]]/g, ' ')
@@ -105,6 +145,8 @@ function makeNode(app, file, folder, children) {
     date: normDate(fm.date),
     done: isDone(fm.done),
     cancelled: isDone(fm.cancelled),
+    time: normTime(fm.time),
+    migrated: normDates(fm.migrated), // days this task was moved away from
     // Anything in the note besides its frontmatter counts as notes.
     hasNotes: !!(cache && cache.sections && cache.sections.some((s) => s.type !== 'yaml')),
   };
@@ -231,6 +273,26 @@ class DateModal extends Modal {
   onClose() { this.contentEl.empty(); }
 }
 
+class TimeModal extends Modal {
+  constructor(app, title, value, onSubmit) {
+    super(app);
+    this.titleText = title;
+    this.value = value;
+    this.onSubmit = onSubmit;
+  }
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.addClass('docket-modal');
+    contentEl.createEl('h3', { text: this.titleText });
+    const input = contentEl.createEl('input', { type: 'time', cls: 'docket-modal-input' });
+    input.value = this.value || '09:00';
+    const row = contentEl.createDiv({ cls: 'docket-modal-buttons' });
+    const save = row.createEl('button', { text: 'Save', cls: 'mod-cta' });
+    save.onclick = () => { const v = normTime(input.value); this.close(); if (v) this.onSubmit(v); };
+  }
+  onClose() { this.contentEl.empty(); }
+}
+
 class ConfirmModal extends Modal {
   constructor(app, { title, message, confirm, onConfirm }) {
     super(app);
@@ -273,29 +335,36 @@ const ui = {
   },
 
   /** Bullet-journal mark: • open, × done (won't-do is the same × with the line struck). */
-  mark(parent, node, onToggle) {
+  mark(parent, node, onToggle, ghost) {
     const hit = parent.createDiv({ cls: 'dk-mark' });
-    const state = node.cancelled ? 'cancelled' : node.done ? 'done' : 'open';
+    let state = node.cancelled ? 'cancelled' : node.done ? 'done' : node.time ? 'event' : 'open';
+    if (ghost) state = 'migrated';
+    const GLYPH = { open: '•', event: '○', done: '×', cancelled: '×', migrated: '>' };
+    const LABEL = { open: 'Task', event: 'Event', done: 'Done', cancelled: 'Won’t do', migrated: 'Migrated' };
     hit.addClass(`is-${state}`);
-    hit.setAttr('role', 'checkbox');
-    hit.setAttr('aria-checked', String(state !== 'open'));
-    hit.setAttr('aria-label', state === 'open' ? 'Task' : state === 'done' ? 'Done' : 'Won’t do');
-    hit.createSpan({ cls: 'dk-mark-glyph', text: state === 'open' ? '•' : '×' });
-    hit.onclick = onToggle;
+    hit.setAttr('aria-label', LABEL[state]);
+    hit.createSpan({ cls: 'dk-mark-glyph', text: GLYPH[state] });
+    if (!ghost) {
+      hit.setAttr('role', 'checkbox');
+      hit.setAttr('aria-checked', String(state === 'done' || state === 'cancelled'));
+      hit.onclick = onToggle;
+    }
     return hit;
   },
 
   /** One task line: bujo mark, title (+ notes glyph), optional meta line, ··· menu.
    *  `age` tints the row: 'late-1' (due yesterday) or 'late-2' (older). */
-  task(parent, node, { depth = 0, meta, age, onToggle, onOpen, onMenu }) {
+  task(parent, node, { depth = 0, meta, age, ghost, onToggle, onOpen, onMenu }) {
     const row = parent.createDiv({ cls: 'dk-task' });
-    if (node.cancelled) row.addClass('is-cancelled');
+    if (ghost) row.addClass('is-migrated');
+    else if (node.cancelled) row.addClass('is-cancelled');
     else if (node.done) row.addClass('is-done');
     if (age) row.addClass(`is-${age}`);
     row.style.paddingLeft = `calc(var(--dk-indent) * ${depth})`;
-    ui.mark(row, node, onToggle);
+    ui.mark(row, node, onToggle, ghost);
     const main = row.createDiv({ cls: 'dk-task-main' });
     const title = main.createDiv({ cls: 'dk-task-title' });
+    if (node.time && !ghost) title.createSpan({ cls: 'dk-time', text: node.time });
     title.createSpan({ text: node.name });
     if (node.hasNotes) title.createSpan({ cls: 'dk-notes', text: '≡', attr: { 'aria-label': 'Has notes' } });
     if (meta) main.createDiv({ cls: 'dk-meta', text: meta });
@@ -437,7 +506,7 @@ class DocketView extends ItemView {
     s.today = ui.section(el, 'TODAY');
     ui.addInput(s.today.el, {
       placeholder: 'ADD TASK',
-      onSubmit: (v) => this.plugin.createTask(this.plugin.settings.rootFolder, v, today),
+      onSubmit: (v) => this.plugin.createTask(this.plugin.settings.rootFolder, v, today, true),
     });
 
     const days = el.createDiv({ cls: 'dk-days' });
@@ -459,7 +528,7 @@ class DocketView extends ItemView {
         slot.list = body.createDiv({ cls: 'dk-list' });
         ui.addInput(body, {
           placeholder: 'ADD TASK',
-          onSubmit: (v) => this.plugin.createTask(this.plugin.settings.rootFolder, v, day),
+          onSubmit: (v) => this.plugin.createTask(this.plugin.settings.rootFolder, v, day, true),
         });
       }
       s.days.push(slot);
@@ -472,7 +541,7 @@ class DocketView extends ItemView {
     ui.header(el, { title: 'INBOX' });
     ui.addInput(el, {
       placeholder: 'ADD TASK',
-      onSubmit: (v) => this.plugin.createTask(this.plugin.settings.rootFolder, v, null),
+      onSubmit: (v) => this.plugin.createTask(this.plugin.settings.rootFolder, v, null, true),
     });
     s.capture = ui.section(el, null);
   }
@@ -494,23 +563,32 @@ class DocketView extends ItemView {
     this.fill(s.pending.list, pending, null,
       (node) => `${fmt(node.date, 'DD.MM')} · ${daysAgo(node.date, today)}`,
       (node) => (node.date === addDays(today, -1) ? 'late-1' : 'late-2'));
-    this.fill(s.today.list, selectForDate(tree, today), today);
+    const ghostsFor = (day) => pick(tree, (n) => n.migrated.includes(day) && n.date !== day && !n.cancelled, null, []);
+    this.fill(s.today.list, selectForDate(tree, today), today, null, null, ghostsFor(today));
 
     for (const d of s.days) {
       const items = selectForDate(tree, d.day);
       d.count.setText(items.length ? String(items.length) : '');
-      if (d.list) this.fill(d.list, items, d.day);
+      if (d.list) this.fill(d.list, items, d.day, null, null, ghostsFor(d.day));
     }
   }
 
   /** Renders picked items (with their sub-tasks) into a list. */
-  fill(list, items, ctxDay, metaFor, ageFor) {
+  fill(list, items, ctxDay, metaFor, ageFor, ghosts) {
     list.empty();
-    for (const { node, trail } of items) {
+    for (const { node, trail } of (ctxDay ? byTime(items) : items)) {
       const parts = [];
       if (trail && trail.length) parts.push(up(trail.join(' / ')));
       if (metaFor) parts.push(metaFor(node));
       this.renderNode(list, node, 0, ctxDay, parts.join('  '), ageFor ? ageFor(node) : null);
+    }
+    for (const { node } of ghosts || []) {
+      ui.task(list, node, {
+        ghost: true,
+        meta: node.date ? `→ ${fmt(node.date, 'DD.MM')}` : '→ INBOX',
+        onOpen: () => this.plugin.openNote(node.file),
+        onMenu: (evt) => this.showMenu(evt, node),
+      });
     }
   }
 
@@ -541,6 +619,18 @@ class DocketView extends ItemView {
     if (node.date && node.date < todayStr() && !node.done) {
       menu.addItem((i) => i.setTitle('Move to today').setIcon('calendar-check')
         .onClick(() => plugin.setDate(node.file, todayStr())));
+    }
+    if (!node.done && !node.cancelled) {
+      const base = node.date && node.date > todayStr() ? node.date : todayStr();
+      menu.addItem((i) => i.setTitle('Migrate to next day').setIcon('chevron-right')
+        .onClick(() => plugin.setDate(node.file, addDays(base, 1))));
+    }
+    menu.addItem((i) => i.setTitle(node.time ? 'Change time…' : 'Set time…').setIcon('clock')
+      .onClick(() => new TimeModal(this.app, node.name, node.time,
+        (v) => plugin.setTime(node.file, v)).open()));
+    if (node.time) {
+      menu.addItem((i) => i.setTitle('Remove time').setIcon('clock')
+        .onClick(() => plugin.setTime(node.file, null)));
     }
     menu.addItem((i) => i.setTitle('Add sub-task…').setIcon('plus')
       .onClick(() => new NameModal(this.app, `Sub-task of “${node.name}”`,
@@ -839,14 +929,17 @@ class DocketPlugin extends Plugin {
     return base;
   }
 
-  async createTask(folderPath, rawName, date) {
+  async createTask(folderPath, rawName, date, parseTime) {
+    let time = null;
+    if (parseTime) ({ time, name: rawName } = splitTime(rawName));
     const name = sanitizeName(rawName);
     if (!name) return null;
     const folder = await this.ensureFolder(folderPath);
     const base = this.uniqueBase(folder, name);
     const path = normalizePath(`${folder}/${base}.md`);
     try {
-      return await this.app.vault.create(path, `---\ndate:${date ? ` ${date}` : ''}\ndone: false\n---\n`);
+      const timeLine = time ? `time: "${time}"\n` : '';
+      return await this.app.vault.create(path, `---\ndate:${date ? ` ${date}` : ''}\n${timeLine}done: false\n---\n`);
     } catch (e) {
       new Notice(`Couldn't create “${base}”: ${e.message}`);
       return null;
@@ -906,12 +999,26 @@ class DocketPlugin extends Plugin {
     }
   }
 
+  /** Moving a task to a later day records the day it left in `migrated` (bujo ">"). */
   async setDate(file, date) {
-    await this.app.fileManager.processFrontMatter(file, (fm) => { fm.date = date || null; });
+    await this.app.fileManager.processFrontMatter(file, (fm) => {
+      const old = normDate(fm.date);
+      let migrated = normDates(fm.migrated);
+      if (date && old && date > old && !migrated.includes(old)) migrated.push(old);
+      if (date) migrated = migrated.filter((d) => d !== date);
+      if (migrated.length) fm.migrated = migrated; else delete fm.migrated;
+      fm.date = date || null;
+    });
+  }
+
+  async setTime(file, time) {
+    await this.app.fileManager.processFrontMatter(file, (fm) => {
+      if (time) fm.time = time; else delete fm.time;
+    });
   }
 }
 
 module.exports = DocketPlugin;
 module.exports._logic = {
-  daysAgo, parseTitledNote, normDate, isDone, sanitizeName, buildTree, selectForDay, selectForDate, selectUnscheduled, todayStr, addDays,
+  normTime, splitTime, byTime, daysAgo, parseTitledNote, normDate, isDone, sanitizeName, buildTree, selectForDay, selectForDate, selectUnscheduled, todayStr, addDays,
 };
