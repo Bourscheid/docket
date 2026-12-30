@@ -878,7 +878,7 @@
 .dk-task.is-late-2 .dk-more { color: var(--on-primary-60); }
 
 /* ---------- swipe: icon buttons behind a task row ---------- */
-.dk-swipe { position: relative; overflow: hidden; }
+.dk-swipe { position: relative; }  /* no clipping: a sliding row may run past its container */
 .dk-swipe > .dk-task {
   position: relative;
   z-index: 1;
@@ -1000,7 +1000,11 @@ body:not(.docket-show-more) .docket-root .dk-more { display: none; }
   --primary: var(--accent);
   --on-primary: var(--dk-ink);     /* light side: the theme's dark ink */
 }
-body.theme-dark .dk-band.is-accent { --on-primary: var(--dk-paper); }  /* dark side: the paper, which is the dark one */
+body.theme-dark .dk-band.is-accent { --on-primary: var(--dk-paper); }
+/* Dark side: ink is the light colour, so the order turns round to stay darker → lighter (5% → 28%). */
+body.theme-dark .dk-band:not(.is-accent) {
+  --primary: color-mix(in srgb, var(--dk-ink) calc(33% - var(--dk-tone, 10%)), var(--dk-paper));
+}  /* dark side: the paper, which is the dark one */
 .dk-band.is-first { margin-top: var(--space-32); }
 .dk-band-head { display: flex; align-items: center; justify-content: space-between; min-height: var(--dk-row); margin-bottom: var(--space-4); }
 .dk-band-head .dk-section-label { margin-bottom: 0; color: var(--on-primary-70); }
@@ -1008,9 +1012,16 @@ body.theme-dark .dk-band.is-accent { --on-primary: var(--dk-paper); }  /* dark s
 .dk-band > .dk-section.is-hidden { display: none; }
 .dk-empty { min-height: var(--dk-row); display: flex; align-items: center; font-size: var(--text-small); letter-spacing: var(--track-label); color: var(--on-primary-60); }
 .dk-bands { margin-top: 0; }
-/* late rows keep the theme's paper and ink, whatever band they sit on */
-.dk-swipe.is-late-1,
-.dk-swipe.is-late-2 {
+/* Late rows on the accent band: amber (yesterday) or red (older) merged into the accent and lifted
+   a quarter toward the light colour, so the band's dark ink stays readable (≥4.5:1 in every theme). */
+.dk-band.is-accent {
+  --dk-light: var(--dk-paper);
+  --dk-late-1: color-mix(in srgb, var(--dk-light) 25%, color-mix(in srgb, var(--shared-amber) 30%, var(--accent)));
+  --dk-late-2: color-mix(in srgb, var(--dk-light) 25%, color-mix(in srgb, var(--shared-red) 30%, var(--accent)));
+}
+body.theme-dark .dk-band.is-accent { --dk-light: var(--dk-ink); }
+/* late rows elsewhere keep the theme's paper and ink */
+.dk-swipe:is(.is-late-1, .is-late-2):not(.dk-band.is-accent *) {
   --primary: var(--dk-paper);
   --on-primary: var(--dk-ink);
   --on-primary-5: color-mix(in srgb, var(--on-primary) 5%, var(--primary));
