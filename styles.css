@@ -1007,6 +1007,13 @@ body.theme-dark .dk-band:not(.is-accent) {
 }  /* dark side: the paper, which is the dark one */
 .dk-band.is-first { margin-top: var(--space-32); }
 .dk-band-head { display: flex; align-items: center; justify-content: space-between; min-height: var(--dk-row); margin-bottom: var(--space-4); }
+.dk-band.is-accordion > .dk-band-head { cursor: pointer; -webkit-tap-highlight-color: transparent; min-height: var(--size-control); margin-block: calc((var(--dk-row) - var(--size-control)) / 2) var(--space-4); }
+.dk-band.is-accordion > .dk-band-head .dk-section-label { flex: 1 1 auto; }
+.dk-band-count { font-size: var(--text-small); letter-spacing: var(--track-label); color: var(--on-primary-70); margin-inline-start: var(--space-8); }
+.dk-band:not(.is-closed) .dk-band-count { display: none; }   /* the count shows only while closed */
+.dk-band.is-closed > .dk-band-body { display: none; }
+.dk-band.is-closed { padding-bottom: var(--space-18); }
+.dk-band.is-accordion > .dk-band-head .dk-more { order: 2; }
 .dk-band-head .dk-section-label { margin-bottom: 0; color: var(--on-primary-70); }
 .dk-band > .dk-section { margin-top: 0; margin-bottom: var(--space-14); }
 .dk-band > .dk-section.is-hidden { display: none; }

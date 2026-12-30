@@ -97,5 +97,5 @@ Inbox and lists are in creation order, oldest at the top, newest at the bottom.
 
 ## Bands
 
-Planner, Lists and Archive show every section open, each on its own ground: today in the theme's accent colour (late tasks on top), then each following day or list a step lighter, fading toward the page.
+Planner, Lists and Archive show each section on its own ground. Future days and lists open and close with a tap on their label (they start closed and show their open-task count); today and the Archive stay open. The grounds: today in the theme's accent colour (late tasks on top), then each following day or list a step lighter, fading toward the page.
 
