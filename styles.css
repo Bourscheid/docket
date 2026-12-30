@@ -459,10 +459,19 @@ body.docket-focus .docket-note-leaf > .view-header { display: none !important; }
 /* =====================================================================
    FOCUS MODE: hide Obsidian's own interface while Docket is active
    ===================================================================== */
-/* Full-screen cover: whatever Obsidian draws around a view (floating navigation,
-   sidebar buttons, the new-note button, reserved header space), Docket sits on top
-   of it. Stays under Obsidian's modals (50) and menus (65) so ··· and settings work. */
-body.docket-focus .workspace-leaf-content[data-type="docket-app"],
+/* Full-screen layer: in focus mode Docket's content lives in this layer on <body>,
+   outside Obsidian's workspace. Stays under Obsidian's modals (50) and menus (65). */
+.docket-overlay { display: none; }
+body.docket-focus .docket-overlay.is-shown {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+}
+.docket-overlay > .docket-root.view-content { height: 100%; }
+/* anything Obsidian still draws over Docket, found by position (see hideStrays) */
+body.docket-focus .docket-stray { visibility: hidden !important; pointer-events: none !important; }
+/* a task note opened from Docket also covers the screen */
 body.docket-focus.docket-editing .workspace-leaf-content.docket-note-leaf {
   position: fixed !important;
   inset: 0 !important;
@@ -470,9 +479,8 @@ body.docket-focus.docket-editing .workspace-leaf-content.docket-note-leaf {
   height: auto !important;
   z-index: 45 !important;
   transform: none !important;
+  background: var(--background-primary);
 }
-body.docket-focus .workspace-leaf-content[data-type="docket-app"] { background: var(--dk-bg, var(--background-primary)); }
-body.docket-focus.docket-editing .workspace-leaf-content.docket-note-leaf { background: var(--background-primary); }
 body.docket-focus.docket-editing .mobile-toolbar { position: relative; z-index: 46 !important; }
 
 
@@ -488,9 +496,9 @@ body.docket-focus .workspace-split.mod-right-split,
 body.docket-focus .workspace-leaf-content[data-type="docket-app"] > .view-header {
   display: none !important;
 }
-body.docket-focus .workspace-leaf-content[data-type="docket-app"] .dk-topbar {
+body.docket-focus .docket-overlay .dk-topbar {
   padding-top: calc(var(--dk-space-2) + env(safe-area-inset-top));
 }
-body.docket-focus .workspace-leaf-content[data-type="docket-app"] .dk-screen {
+body.docket-focus .docket-overlay .dk-screen {
   padding-top: calc(var(--dk-space-6) + env(safe-area-inset-top));
 }

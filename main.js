@@ -31,7 +31,10 @@ const VIEW_TYPE = 'docket-app';
 const LISTS_DIR = 'Lists'; // Planner/Lists/<List name>/<task>.md
 const FOCUS_CLASS = 'docket-focus';
 const EDITING_CLASS = 'docket-editing';
-const DEFAULT_SETTINGS = { rootFolder: 'Planner', daysAhead: 6, theme: 'mono', listsSeeded: false };
+const STRAY_CLASS = 'docket-stray';
+/* Never hidden by focus mode: Obsidian's menus, dialogs, notices, tooltips and keyboard toolbar. */
+const STRAY_KEEP = '.modal-container, .menu, .notice-container, .tooltip, .suggestion-container, .prompt, .mobile-toolbar, .docket-overlay';
+const DEFAULT_SETTINGS = { rootFolder: 'Planner', daysAhead: 6, theme: 'mono', listsSeeded: false, showObsidian: false };
 
 /** Themes: ids match the `docket-theme-<id>` blocks in styles.css. */
 const THEMES = [
@@ -515,7 +518,6 @@ class DocketView extends ItemView {
   async onClose() { this.contentEl.empty(); }
 
   setMode(mode) {
-    this.plugin.dismissed = false;
     this.plugin.updateFocus();
     if (mode === 'lists') this.plugin.seedLists();
     if (this.mode !== mode) {
@@ -779,11 +781,14 @@ class DocketSettingTab extends PluginSettingTab {
       });
     new Setting(containerEl)
       .setName('Show Obsidian interface')
-      .setDesc('Bring back Obsidian’s tabs and menus. Opening Planner or Inbox returns to full screen.')
-      .addButton((b) => b.setButtonText('Show').onClick(() => {
-        this.plugin.exitFocus();
-        if (this.app.setting && this.app.setting.close) this.app.setting.close();
-      }));
+      .setDesc('On: Obsidian’s tabs, menus and buttons stay visible. Off: Docket is full screen.')
+      .addToggle((tg) => tg
+        .setValue(!!this.plugin.settings.showObsidian)
+        .onChange((v) => this.plugin.setShowObsidian(v)));
+    new Setting(containerEl)
+      .setName('Copy interface debug info')
+      .setDesc('If parts of Obsidian still show over Docket, copy this and send it to whoever helps you.')
+      .addButton((b) => b.setButtonText('Copy').onClick(() => this.plugin.copyDebugInfo()));
     new Setting(containerEl)
       .setName('Days after today')
       .setDesc('How many upcoming days the Planner screen lists below today (0–13).')
@@ -805,7 +810,6 @@ class DocketPlugin extends Plugin {
   async onload() {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
     this.refreshTimer = null;
-    this.dismissed = false;
 
     this.applyTheme();
     this.registerView(VIEW_TYPE, (leaf) => new DocketView(leaf, this));
@@ -814,7 +818,7 @@ class DocketPlugin extends Plugin {
     this.addCommand({ id: 'open-week', name: 'Open Planner', callback: () => this.openApp('week') });
     this.addCommand({ id: 'open-capture', name: 'Open Inbox', callback: () => this.openApp('capture') });
     this.addCommand({ id: 'open-lists', name: 'Open Lists', callback: () => this.openApp('lists') });
-    this.addCommand({ id: 'show-obsidian', name: 'Show Obsidian interface', callback: () => this.exitFocus() });
+    this.addCommand({ id: 'show-obsidian', name: 'Toggle Obsidian interface', callback: () => this.setShowObsidian(!this.settings.showObsidian) });
 
     this.addSettingTab(new DocketSettingTab(this.app, this));
 
@@ -834,6 +838,9 @@ class DocketPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.updateFocus()));
     this.registerEvent(this.app.workspace.on('layout-change', () => this.updateFocus()));
     this.registerEvent(this.app.workspace.on('resize', () => this.updateFocus()));
+    // Obsidian can re-create its floating buttons (e.g. after scrolling): keep checking while focused.
+    this.registerInterval(window.setInterval(() => this.hideStrays(), 1500));
+    this.addCommand({ id: 'copy-debug', name: 'Copy interface debug info', callback: () => this.copyDebugInfo() });
     this.app.workspace.onLayoutReady(() => {
       this.updateFocus();
       // Name captured notes once the vault is loaded, then whenever one arrives or changes
@@ -862,6 +869,9 @@ class DocketPlugin extends Plugin {
   }
 
   onunload() {
+    this.placeOverlay(false);
+    this.clearStrays();
+    if (this.overlayEl) this.overlayEl.remove();
     for (const th of THEMES) document.body.removeClass(`docket-theme-${th.id}`);
     document.body.removeClass(FOCUS_CLASS);
     document.body.removeClass(EDITING_CLASS);
@@ -873,7 +883,6 @@ class DocketPlugin extends Plugin {
 
   async openApp(mode) {
     const { workspace } = this.app;
-    this.dismissed = false;
     let leaf = workspace.getLeavesOfType(VIEW_TYPE)[0];
     if (leaf) {
       workspace.revealLeaf(leaf);
@@ -898,10 +907,112 @@ class DocketPlugin extends Plugin {
       const el = l.view && l.view.containerEl;
       return !!el && el.isConnected && el.getClientRects().length > 0;
     });
-    const on = (!!view || shown || editing) && !this.dismissed;
+    const on = (!!view || shown || editing) && !this.settings.showObsidian;
     document.body.toggleClass(FOCUS_CLASS, on);
     document.body.toggleClass(EDITING_CLASS, on && editing);
     if (editing) this.decorateNoteLeaf(this.noteLeaf);
+    this.placeOverlay(on && !editing);
+    if (on) this.scheduleStrays(); else this.clearStrays();
+  }
+
+  /* ----- full-screen layer -----
+   * In focus mode Docket's content is moved into a layer attached to <body>, outside
+   * Obsidian's workspace, so no container, padding or transform of Obsidian's can
+   * shift or clip it. It goes back into its leaf when focus mode ends. */
+  placeOverlay(show) {
+    if (!this.overlayEl) this.overlayEl = document.body.createDiv({ cls: 'docket-overlay' });
+    const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];
+    const view = leaf && leaf.view instanceof DocketView ? leaf.view : null;
+    if (!view) { this.overlayEl.removeClass('is-shown'); return; }
+    const content = view.contentEl;
+    if (show) {
+      if (content.parentElement !== this.overlayEl) this.overlayEl.appendChild(content);
+      this.overlayEl.addClass('is-shown');
+    } else {
+      if (content.parentElement === this.overlayEl) view.containerEl.appendChild(content);
+      this.overlayEl.removeClass('is-shown');
+    }
+  }
+
+  /** The element that must stay visible: Docket's layer, or the note being edited. */
+  focusRoot() {
+    if (document.body.hasClass(EDITING_CLASS) && this.noteLeaf && this.noteLeaf.view) return this.noteLeaf.view.containerEl;
+    return this.overlayEl;
+  }
+
+  /** Points across the screen, used to find anything drawn on top of Docket. */
+  samplePoints() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const xs = [6, w * 0.12, w * 0.3, w * 0.5, w * 0.7, w * 0.88, w - 6];
+    const pts = [];
+    for (let i = 0; i <= 12; i++) {
+      const y = i === 0 ? 6 : i === 12 ? h - 6 : (h * i) / 12;
+      for (const x of xs) pts.push([x, y]);
+    }
+    return pts;
+  }
+
+  /** Walks up from `el` to the biggest ancestor that doesn't contain Docket. */
+  strayFor(el, root) {
+    if (!el || !root || root.contains(el)) return null;
+    if (el.closest(STRAY_KEEP)) return null;
+    let node = el;
+    while (node.parentElement && node.parentElement !== document.body
+      && node.parentElement !== document.documentElement && !node.parentElement.contains(root)) {
+      node = node.parentElement;
+    }
+    if (node.contains(root) || node === document.body || node === document.documentElement) return null;
+    return node;
+  }
+
+  /** Hides whatever Obsidian draws over Docket (floating navigation, buttons), by position, not by name. */
+  hideStrays() {
+    if (!document.body.hasClass(FOCUS_CLASS)) return;
+    const root = this.focusRoot();
+    for (let pass = 0; pass < 3; pass++) {
+      let found = false;
+      for (const [x, y] of this.samplePoints()) {
+        const stray = this.strayFor(document.elementFromPoint(x, y), root);
+        if (stray && !stray.hasClass(STRAY_CLASS)) { stray.addClass(STRAY_CLASS); found = true; }
+      }
+      if (!found) break;
+    }
+  }
+
+  scheduleStrays() {
+    window.requestAnimationFrame(() => this.hideStrays());
+    window.setTimeout(() => this.hideStrays(), 400);
+  }
+
+  clearStrays() {
+    document.querySelectorAll(`.${STRAY_CLASS}`).forEach((el) => el.removeClass(STRAY_CLASS));
+  }
+
+  /** Describes what is on screen outside Docket, for troubleshooting. */
+  async copyDebugInfo() {
+    const root = this.focusRoot();
+    const seen = new Set();
+    const lines = [`Docket ${this.manifest.version} · focus ${document.body.hasClass(FOCUS_CLASS)} · ${window.innerWidth}x${window.innerHeight}`,
+      `body: ${document.body.className}`];
+    const describe = (el) => {
+      const chain = [];
+      for (let n = el; n && n !== document.body && chain.length < 8; n = n.parentElement) {
+        chain.push(`${n.tagName.toLowerCase()}${n.className && typeof n.className === 'string' ? `.${n.className.trim().split(/\s+/).join('.')}` : ''}`);
+      }
+      return chain.join(' < ');
+    };
+    for (const [x, y] of this.samplePoints()) {
+      for (const el of document.elementsFromPoint(x, y)) {
+        if (root && root.contains(el)) break;
+        const d = describe(el);
+        if (!seen.has(d)) { seen.add(d); lines.push(`@${Math.round(x)},${Math.round(y)} ${d}`); }
+        break;
+      }
+    }
+    const text = lines.join('\n');
+    try { await navigator.clipboard.writeText(text); new Notice('Docket: interface info copied — paste it in the chat.'); }
+    catch (e) { console.log(text); new Notice('Docket: couldn’t copy; info written to the console.'); }
   }
 
   isLeafAlive(leaf) {
@@ -930,7 +1041,6 @@ class DocketPlugin extends Plugin {
     this.noteLeaf = null;
     if (noteLeaf && this.isLeafAlive(noteLeaf)) noteLeaf.detach();
     const leaf = ws.getLeavesOfType(VIEW_TYPE)[0];
-    this.dismissed = false;
     if (leaf) {
       ws.revealLeaf(leaf);
       ws.setActiveLeaf(leaf, { focus: true });
@@ -940,8 +1050,9 @@ class DocketPlugin extends Plugin {
     this.updateFocus();
   }
 
-  exitFocus() {
-    this.dismissed = true;
+  async setShowObsidian(show) {
+    this.settings.showObsidian = !!show;
+    await this.saveSettings();
     this.updateFocus();
   }
 
@@ -960,7 +1071,6 @@ class DocketPlugin extends Plugin {
     const ws = this.app.workspace;
     const leaf = this.noteLeaf && this.isLeafAlive(this.noteLeaf) ? this.noteLeaf : ws.getLeaf('tab');
     this.noteLeaf = leaf;
-    this.dismissed = false;
     await leaf.openFile(file, { active: true });
     ws.setActiveLeaf(leaf, { focus: true });
     this.decorateNoteLeaf(leaf);

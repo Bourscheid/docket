@@ -109,6 +109,6 @@ Chrome is uppercase; task names keep the case they were typed in.
 
 **Toolbar**: icons for Inbox (`inbox`) · Planner (`calendar-days`) · Lists (`list`). "Show Obsidian interface" lives in Docket's settings.
 
-Focus mode covers the screen: the Docket leaf (and a task note opened from it) is fixed to the full viewport at z-index 45, above Obsidian's own chrome in any layout (including the floating navigation of Obsidian 1.11+) and below its modals and menus.
+Focus mode: Docket's content moves into a `.docket-overlay` layer on `<body>` (fixed, full viewport, z-index 45: above Obsidian's chrome, below its modals and menus). Anything Obsidian still draws on top is found by sampling points across the screen and hidden with `.docket-stray`, so it works whatever Obsidian calls its elements; menus, dialogs, notices and the keyboard toolbar are never hidden. Settings → Show Obsidian interface is a saved toggle.
 
 Rules: anything visible is built from components; components read only semantic tokens; new values become tokens first; no dividers, borders or ornaments.
