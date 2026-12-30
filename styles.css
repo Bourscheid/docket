@@ -861,18 +861,70 @@
 .dk-task.is-migrated .dk-task-title { font-weight: 400; color: var(--on-primary-70); }
 
 /* late: tinted ground (Docket's choice), soft corners like a Graphite row */
-.dk-task.is-late-1,
-.dk-task.is-late-2 {
+.dk-swipe.is-late-1,
+.dk-swipe.is-late-2 {
   margin: var(--space-2) calc(var(--space-10) * -1);
-  padding-inline: var(--space-10);
   border-radius: var(--radius-lg);
 }
-.dk-task.is-late-1 { background: var(--dk-late-1); }
-.dk-task.is-late-2 { background: var(--dk-late-2); }
+.dk-swipe.is-late-1 > .dk-task,
+.dk-swipe.is-late-2 > .dk-task { padding-inline: var(--space-10); }
+.dk-swipe.is-late-1 > .dk-task { background: var(--dk-late-1); }
+.dk-swipe.is-late-2 > .dk-task { background: var(--dk-late-2); }
 .dk-task.is-late-1 :is(.dk-meta, .dk-notes, .dk-time),
 .dk-task.is-late-2 :is(.dk-meta, .dk-notes, .dk-time) { color: var(--on-primary); }
 .dk-task.is-late-1 .dk-more,
 .dk-task.is-late-2 .dk-more { color: var(--on-primary-60); }
+
+/* ---------- swipe: icon buttons behind a task row ---------- */
+.dk-swipe { position: relative; overflow: hidden; }
+.dk-swipe > .dk-task {
+  position: relative;
+  z-index: 1;
+  background: var(--primary);
+  touch-action: pan-y;              /* vertical scroll stays with the page; sideways is a swipe */
+  -webkit-user-select: none;
+  user-select: none;
+}
+.dk-swipe.is-swiping .dk-task-main { pointer-events: none; }
+.dk-actions {
+  position: absolute;
+  inset-block: 0;
+  display: flex;
+  align-items: center;
+  visibility: hidden;
+}
+.dk-actions.is-start { inset-inline-start: 0; }
+.dk-actions.is-end { inset-inline-end: 0; }
+.dk-swipe > .dk-actions { align-items: flex-start; height: var(--dk-row); top: 0; }
+.dk-swipe.is-open-start > .dk-actions.is-start,
+.dk-swipe.is-open-end > .dk-actions.is-end,
+.dk-swipe.is-swiping > .dk-actions { visibility: visible; }
+.dk-action {
+  flex: 0 0 44px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.dk-action::before {
+  content: "";
+  position: absolute;
+  width: var(--dk-row);
+  height: var(--dk-row);
+  border-radius: var(--radius-full);
+  background: var(--on-primary-10);
+  box-shadow: inset 0 0 0 var(--hairline) var(--on-primary-20);
+}
+.dk-action { position: relative; color: var(--on-primary); }
+.dk-action svg { position: relative; width: 1.125rem; height: 1.125rem; }
+.dk-action.is-danger { color: var(--on-danger, var(--primary)); }
+.dk-action.is-danger::before { background: var(--danger); box-shadow: none; }
+.dk-action:active::before { background: var(--on-primary-20); }
+
+/* ··· only while Obsidian's own interface (or its native one) is showing */
+body:not(.docket-show-more) .docket-root .dk-more { display: none; }
 
 /* ---------- add row: an empty task at the end of a list ---------- */
 .dk-addrow { cursor: text; }

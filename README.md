@@ -88,3 +88,10 @@ Completing a task or marking it **Won't do** (struck through) moves its note at 
 
 Inbox and lists are in creation order, oldest at the top, newest at the bottom.
 
+## Swipe actions
+
+- **Swipe right** on a task: **Schedule** (tasks without a date), **Today** (tasks without a date, or in the future), **Migrate** to the next day (today's and late tasks), and **Add sub-task**.
+- **Swipe left**: **Won't do** (struck through, archived) and **Delete** (for good, after confirming).
+- Finished tasks: swipe right to **Restore**, swipe left to **Delete** for good.
+- The ··· menus show only while **Show Obsidian interface** or Obsidian's native interface is on. Other changes (time, unscheduling, renaming a list) are made in the note or folder itself; a task's time is its `time` property.
+

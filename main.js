@@ -33,6 +33,7 @@ const ARCHIVE_DIR = 'Archive'; // Planner/Lists/<List name>/<task>.md
 const FOCUS_CLASS = 'docket-focus';
 const EDITING_CLASS = 'docket-editing';
 const STRAY_CLASS = 'docket-stray';
+const MORE_CLASS = 'docket-show-more'; // ··· menus show only when Obsidian's own interface is visible
 /* Never hidden by focus mode: Obsidian's menus, dialogs, notices, tooltips and keyboard toolbar. */
 const STRAY_KEEP = '.modal-container, .menu, .notice-container, .tooltip, .suggestion-container, .prompt, .mobile-toolbar, .docket-overlay';
 const DEFAULT_SETTINGS = { rootFolder: 'Planner', daysAhead: 6, theme: 'graphite', listsSeeded: false, showObsidian: false };
@@ -48,6 +49,13 @@ const GICONS = {
  "down": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 10l6 6 6-6\"/></svg>",
  "inbox": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 13.5 6.6 6.3A2 2 0 0 1 8.5 5h7a2 2 0 0 1 1.9 1.3L20 13.5\"/><path d=\"M4 13.5V17a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3.5h-4.5l-1.2 2h-4.6l-1.2-2Z\"/></svg>"
 };
+Object.assign(GICONS, {
+ "sun": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"3.8\"/><path d=\"M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1.1 1.1M17.3 17.3l1.1 1.1M18.4 5.6l-1.1 1.1M6.7 17.3l-1.1 1.1\"/></svg>",
+ "plus": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg>",
+ "trash": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 7h16M10 7V4.5h4V7M6.5 7l1 13h9l1-13\"/></svg>",
+ "minus": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/></svg>",
+ "undo": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 5 4 9l4 4\"/><path d=\"M4 9h10a5.5 5.5 0 0 1 0 11h-3\"/></svg>"
+});
 function gIcon(el, name) { el.innerHTML = GICONS[name] || ''; return el; }
 
 /* Graphite themes: `graphite` plus every ready-made one, each with the side it was drawn for.
@@ -377,26 +385,6 @@ class DateModal extends Modal {
   onClose() { this.contentEl.empty(); }
 }
 
-class TimeModal extends Modal {
-  constructor(app, title, value, onSubmit) {
-    super(app);
-    this.titleText = title;
-    this.value = value;
-    this.onSubmit = onSubmit;
-  }
-  onOpen() {
-    const { contentEl } = this;
-    contentEl.addClass('docket-modal');
-    contentEl.createEl('h3', { text: this.titleText });
-    const input = contentEl.createEl('input', { type: 'time', cls: 'docket-modal-input' });
-    input.value = this.value || '09:00';
-    const row = contentEl.createDiv({ cls: 'docket-modal-buttons' });
-    const save = row.createEl('button', { text: 'Save', cls: 'mod-cta' });
-    save.onclick = () => { const v = normTime(input.value); this.close(); if (v) this.onSubmit(v); };
-  }
-  onClose() { this.contentEl.empty(); }
-}
-
 class ConfirmModal extends Modal {
   constructor(app, { title, message, confirm, onConfirm }) {
     super(app);
@@ -458,8 +446,86 @@ const ui = {
 
   /** One task line: bujo mark, title (+ notes glyph), optional meta line, ··· menu.
    *  `age` tints the row: 'late-1' (due yesterday) or 'late-2' (older). */
-  task(parent, node, { depth = 0, meta, age, ghost, onToggle, onOpen, onMenu }) {
-    const row = parent.createDiv({ cls: 'dk-task' });
+  /**
+   * Swipe a row sideways to reveal icon buttons behind it. `start` buttons sit at the left
+   * edge (swipe right), `end` buttons at the right edge (swipe left).
+   * Each button: { icon, label, run, tone: 'danger' }.
+   */
+  swipe(wrap, row, start, end) {
+    const W = 44; // one button's width
+    const sides = {};
+    for (const [side, btns] of [['start', start], ['end', end]]) {
+      if (!btns || !btns.length) continue;
+      const bar = wrap.createDiv({ cls: `dk-actions is-${side}` });
+      for (const b of btns) {
+        const el = gIcon(bar.createDiv({ cls: `dk-action${b.tone ? ` is-${b.tone}` : ''}` }), b.icon);
+        el.setAttr('role', 'button');
+        el.setAttr('aria-label', b.label);
+        el.addEventListener('click', (e) => { e.stopPropagation(); ui.closeSwipe(); b.run(); });
+      }
+      sides[side] = btns.length * W;
+      wrap.prepend(bar);
+    }
+    if (!sides.start && !sides.end) return;
+    let x0 = 0, y0 = 0, base = 0, dx = 0, dragging = false, decided = false, id = null;
+    const set = (v, anim) => {
+      row.style.transition = anim ? 'transform .2s cubic-bezier(.2,.8,.2,1)' : 'none';
+      row.style.transform = v ? `translateX(${v}px)` : '';
+      wrap.toggleClass('is-open-start', v > 0);
+      wrap.toggleClass('is-open-end', v < 0);
+      wrap.dkOffset = v;
+    };
+    wrap.dkClose = () => set(0, true);
+    row.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if (ui.openSwipe && ui.openSwipe !== wrap) ui.closeSwipe();
+      x0 = e.clientX; y0 = e.clientY; base = wrap.dkOffset || 0; dx = 0;
+      dragging = true; decided = false; id = e.pointerId;
+    });
+    row.addEventListener('pointermove', (e) => {
+      if (!dragging || e.pointerId !== id) return;
+      const mx = e.clientX - x0, my = e.clientY - y0;
+      if (!decided) {
+        if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+        decided = true;
+        if (Math.abs(my) > Math.abs(mx)) { dragging = false; return; } // a scroll, not a swipe
+        wrap.addClass('is-swiping');
+        try { row.setPointerCapture(id); } catch (_) {}
+      }
+      dx = mx;
+      let v = base + dx;
+      v = Math.max(-(sides.end || 0) - 24, Math.min((sides.start || 0) + 24, v));
+      set(v, false);
+    });
+    const finish = (e) => {
+      if (!dragging || (e && e.pointerId !== id)) return;
+      dragging = false;
+      if (!decided) return;
+      const v = base + dx;
+      let to = 0;
+      if (v > 0 && sides.start && v > sides.start / 2) to = sides.start;
+      if (v < 0 && sides.end && -v > sides.end / 2) to = -sides.end;
+      set(to, true);
+      ui.openSwipe = to ? wrap : null;
+      row.dkJustSwiped = true; // the click that follows a drag is not a tap
+      window.setTimeout(() => { row.dkJustSwiped = false; wrap.removeClass('is-swiping'); }, 50);
+    };
+    row.addEventListener('pointerup', finish);
+    row.addEventListener('pointercancel', finish);
+    row.addEventListener('click', (e) => {
+      if (row.dkJustSwiped || wrap.dkOffset) { e.stopPropagation(); e.preventDefault(); if (wrap.dkOffset && !row.dkJustSwiped) ui.closeSwipe(); }
+    }, true);
+  },
+
+  openSwipe: null,
+  closeSwipe() {
+    if (ui.openSwipe && ui.openSwipe.dkClose) ui.openSwipe.dkClose();
+    ui.openSwipe = null;
+  },
+
+  task(parent, node, { depth = 0, meta, age, ghost, onToggle, onOpen, onMenu, swipeStart, swipeEnd }) {
+    const wrap = parent.createDiv({ cls: 'dk-swipe' });
+    const row = wrap.createDiv({ cls: 'dk-task' });
     if (ghost) row.addClass('is-migrated');
     else if (node.cancelled) row.addClass('is-cancelled');
     else if (node.done) row.addClass('is-done');
@@ -477,6 +543,8 @@ const ui = {
     more.setAttr('role', 'button');
     more.setAttr('aria-label', 'Task actions');
     more.onclick = onMenu;
+    if (age) wrap.addClass(`is-${age}`);
+    if (!ghost) ui.swipe(wrap, row, swipeStart, swipeEnd);
     return row;
   },
 
@@ -599,6 +667,10 @@ class DocketView extends ItemView {
     c.addClass('docket-root');
     ui.topbar(c, [{ id: 'settings', icon: 'settings', aria: 'Settings' }], () => this.plugin.openSettings());
     this.scrollEl = c.createDiv({ cls: 'dk-screen' });
+    this.scrollEl.addEventListener('scroll', () => ui.closeSwipe(), { passive: true });
+    c.addEventListener('pointerdown', (e) => {
+      if (ui.openSwipe && !ui.openSwipe.contains(e.target)) ui.closeSwipe();
+    }, true);
     this.toolEls = ui.toolbar(c, TOOLS, (id) => this.setMode(id));
     this.render();
   }
@@ -838,8 +910,39 @@ class DocketView extends ItemView {
       onToggle: () => (node.archived ? plugin.restoreTask(node) : plugin.archiveTask(node, 'done')),
       onOpen: () => plugin.openNote(node.file),
       onMenu: (evt) => this.showMenu(evt, node),
+      ...this.swipesFor(node),
     });
     for (const child of node.children) this.renderNode(list, child, depth + 1, ctxDay, '');
+  }
+
+  /**
+   * Swipe right: Schedule (undated), Today (undated or in the future) or Migrate (today or late),
+   * and Sub-task. Swipe left: Won't do and Delete. Finished tasks: Restore / Delete.
+   */
+  swipesFor(node) {
+    const plugin = this.plugin;
+    const today = todayStr();
+    const del = { icon: 'trash', label: 'Delete', tone: 'danger', run: () => plugin.confirmDelete(node) };
+    if (node.archived) {
+      return {
+        swipeStart: [{ icon: 'undo', label: 'Restore', run: () => plugin.restoreTask(node) }],
+        swipeEnd: [del],
+      };
+    }
+    const start = [];
+    if (!node.date) {
+      start.push({ icon: 'calendar', label: 'Schedule', run: () => new DateModal(this.app, node.name, null, (v) => plugin.setDate(node.file, v)).open() });
+    }
+    if (!node.date || node.date > today) {
+      start.push({ icon: 'sun', label: 'Move to today', run: () => plugin.setDate(node.file, today) });
+    } else {
+      start.push({ icon: 'right', label: 'Migrate to next day', run: () => plugin.setDate(node.file, addDays(today, 1)) });
+    }
+    start.push({ icon: 'plus', label: 'Add sub-task', run: () => new NameModal(this.app, `Sub-task of “${node.name}”`, (name) => plugin.addSubtask(node, name)).open() });
+    return {
+      swipeStart: start,
+      swipeEnd: [{ icon: 'minus', label: 'Won’t do', run: () => plugin.archiveTask(node, 'cancelled') }, del],
+    };
   }
 
   showMenu(evt, node) {
@@ -863,21 +966,13 @@ class DocketView extends ItemView {
       menu.addItem((i) => i.setTitle('Unschedule').setIcon('calendar-x')
         .onClick(() => plugin.setDate(node.file, null)));
     }
-    if (node.date && node.date < todayStr() && !node.done) {
+    // Today for undated and future tasks; migrate for today's and late ones. Time is the note's `time` property.
+    if (!node.date || node.date > todayStr()) {
       menu.addItem((i) => i.setTitle('Move to today').setIcon('calendar-check')
         .onClick(() => plugin.setDate(node.file, todayStr())));
-    }
-    if (!node.done && !node.cancelled) {
-      const base = node.date && node.date > todayStr() ? node.date : todayStr();
+    } else {
       menu.addItem((i) => i.setTitle('Migrate to next day').setIcon('chevron-right')
-        .onClick(() => plugin.setDate(node.file, addDays(base, 1))));
-    }
-    menu.addItem((i) => i.setTitle(node.time ? 'Change time…' : 'Set time…').setIcon('clock')
-      .onClick(() => new TimeModal(this.app, node.name, node.time,
-        (v) => plugin.setTime(node.file, v)).open()));
-    if (node.time) {
-      menu.addItem((i) => i.setTitle('Remove time').setIcon('clock')
-        .onClick(() => plugin.setTime(node.file, null)));
+        .onClick(() => plugin.setDate(node.file, addDays(todayStr(), 1))));
     }
     menu.addItem((i) => i.setTitle('Add sub-task…').setIcon('plus')
       .onClick(() => new NameModal(this.app, `Sub-task of “${node.name}”`,
@@ -1040,6 +1135,7 @@ class DocketPlugin extends Plugin {
     this.clearStrays();
     if (this.overlayEl) this.overlayEl.remove();
     document.body.removeClass(FOCUS_CLASS);
+    document.body.removeClass(MORE_CLASS);
     document.body.removeClass(EDITING_CLASS);
     document.querySelectorAll('.docket-note-bar').forEach((el) => el.remove());
     document.querySelectorAll('.docket-note-leaf').forEach((el) => el.removeClass('docket-note-leaf'));
@@ -1074,6 +1170,7 @@ class DocketPlugin extends Plugin {
       return !!el && el.isConnected && el.getClientRects().length > 0;
     });
     const on = (!!view || shown || editing) && !this.settings.showObsidian;
+    document.body.toggleClass(MORE_CLASS, !!this.settings.showObsidian || document.body.classList.contains('has-native-chrome'));
     document.body.toggleClass(FOCUS_CLASS, on);
     document.body.toggleClass(EDITING_CLASS, on && editing);
     if (editing) this.decorateNoteLeaf(this.noteLeaf);
@@ -1506,11 +1603,7 @@ class DocketPlugin extends Plugin {
     });
   }
 
-  async setTime(file, time) {
-    await this.app.fileManager.processFrontMatter(file, (fm) => {
-      if (time) fm.time = time; else delete fm.time;
-    });
-  }
+
 }
 
 module.exports = DocketPlugin;
