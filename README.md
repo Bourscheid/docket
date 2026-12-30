@@ -74,3 +74,16 @@ title: [Task]
 ## Releasing
 
 Bump `version` in `manifest.json` (and add it to `versions.json`) and push to `main`. The workflow publishes a release for any version that does not have one yet.
+
+## Archive
+
+Completing a task, marking it **Won't do**, or choosing **Delete** moves its note at once into `Planner/Archive/` (one flat folder). The note keeps `archived: <day>` and `archivedFrom: <folder>`, so Docket knows where it came from.
+
+- Calendar: a finished task stays on its day for good.
+- Inbox, lists and sub-tasks: a finished task stays (as × or struck through) for the rest of that day, then leaves.
+- Tapping × on an archived task restores it.
+- **Settings → Archive → Open archive** shows every archived task, grouped by Inbox, Schedule and each list. From its menu you can restore it, open its note, or delete it for good (to the trash).
+- Finished tasks that aren't archived yet (marked done in the editor, or from before 0.13) are archived when Obsidian starts.
+
+Inbox and lists are in creation order, oldest at the top, newest at the bottom.
+

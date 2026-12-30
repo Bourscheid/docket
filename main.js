@@ -28,7 +28,8 @@ const {
 } = obsidian;
 
 const VIEW_TYPE = 'docket-app';
-const LISTS_DIR = 'Lists'; // Planner/Lists/<List name>/<task>.md
+const LISTS_DIR = 'Lists';
+const ARCHIVE_DIR = 'Archive'; // Planner/Lists/<List name>/<task>.md
 const FOCUS_CLASS = 'docket-focus';
 const EDITING_CLASS = 'docket-editing';
 const STRAY_CLASS = 'docket-stray';
@@ -156,9 +157,10 @@ function sanitizeName(name) {
 }
 
 /** Build the task tree from a folder. */
-function collect(app, folder, isRoot) {
+function collect(app, folder, isRoot, skipPath) {
   const out = [];
   for (const child of folder.children) {
+    if (skipPath && child.path === skipPath) continue; // the archive is read separately
     if (child instanceof TFile) {
       if (child.extension !== 'md') continue;
       if (!isRoot && child.basename === folder.name) continue; // the folder's own note
@@ -167,7 +169,7 @@ function collect(app, folder, isRoot) {
       const note = child.children.find(
         (c) => c instanceof TFile && c.extension === 'md' && c.basename === child.name,
       );
-      const kids = collect(app, child, false);
+      const kids = collect(app, child, false, skipPath);
       if (note) out.push(makeNode(app, note, child, kids));
       else out.push(...kids); // folder without its note: treat as transparent
     }
@@ -187,15 +189,54 @@ function makeNode(app, file, folder, children) {
     cancelled: isDone(fm.cancelled),
     time: normTime(fm.time),
     migrated: normDates(fm.migrated), // days this task was moved away from
+    archived: normDate(fm.archived), // day it went to the archive (done, won't do or deleted)
+    from: typeof fm.archivedFrom === 'string' ? fm.archivedFrom : null, // folder it came from
+    created: (file.stat && file.stat.ctime) || 0,
     // Anything in the note besides its frontmatter counts as notes.
     hasNotes: !!(cache && cache.sections && cache.sections.some((s) => s.type !== 'yaml')),
   };
 }
 
-function buildTree(app, rootPath) {
+function archivePathOf(rootPath) { return normalizePath(`${rootPath}/${ARCHIVE_DIR}`); }
+
+/** Every task in the archive folder (with its sub-tasks). */
+function archiveNodes(app, rootPath) {
+  const dir = app.vault.getAbstractFileByPath(archivePathOf(rootPath));
+  return dir instanceof TFolder ? collect(app, dir, true) : [];
+}
+
+/**
+ * Archived tasks still shown where they came from: a dated one stays on its day for good,
+ * an undated one (inbox, list, sub-task) only on the day it was archived.
+ */
+function stillShown(node, today) {
+  return !!node.date || node.archived === today;
+}
+
+/** Puts archived tasks back under the task or folder they came from, below `basePath`. */
+function attachArchived(nodes, archived, basePath, today) {
+  const byFolder = new Map();
+  const index = (list) => { for (const n of list) { if (n.folder) byFolder.set(n.folder.path, n); index(n.children); } };
+  index(nodes);
+  for (const a of archived) {
+    if (!a.from || !stillShown(a, today)) continue;
+    if (a.from !== basePath && !a.from.startsWith(`${basePath}/`)) continue;
+    const parent = byFolder.get(a.from);
+    if (parent) parent.children.push(a);
+    // A sub-task whose parent task isn't here (archived too) stays hidden with it;
+    // tasks of the base folder or of a list go on top.
+    else if (a.from === basePath || a.from.split('/').slice(0, -1).join('/') === `${basePath}/${LISTS_DIR}`) nodes.push(a);
+  }
+  return nodes;
+}
+
+function byCreation(a, b) { return (a.created - b.created) || a.name.localeCompare(b.name); }
+
+function buildTree(app, rootPath, today) {
   const root = app.vault.getAbstractFileByPath(normalizePath(rootPath));
   if (!(root instanceof TFolder)) return [];
-  const tree = collect(app, root, true);
+  const tree = collect(app, root, true, archivePathOf(root.path));
+  attachArchived(tree, archiveNodes(app, root.path), root.path, today || todayStr());
   tagLists(tree, `${root.path}/${LISTS_DIR}/`);
   return tree;
 }
@@ -203,7 +244,7 @@ function buildTree(app, rootPath) {
 /** Marks every task stored under Planner/Lists/<name>/ with `list: <name>`. */
 function tagLists(nodes, prefix) {
   for (const n of nodes) {
-    const path = n.file.path;
+    const path = n.from ? `${n.from}/` : n.file.path; // archived tasks keep the list they came from
     n.list = path.startsWith(prefix) ? path.slice(prefix.length).split('/')[0] : null;
     tagLists(n.children, prefix);
   }
@@ -236,10 +277,19 @@ function selectForDay(tree, day) {
 }
 
 function selectUnscheduled(tree) {
-  // Undated, unfinished tasks. Anything dated or done is pruned with its subtree,
-  // so sub-tasks of scheduled tasks don't leak into Capture.
-  return pick(tree, (n) => !n.date && !n.done && !n.cancelled && !n.list,
-    (n) => !!n.date || n.done || n.cancelled || !!n.list, []);
+  // Undated tasks outside lists, oldest first. Finished ones are here only while still shown
+  // (archived today). Anything dated is pruned with its subtree, so sub-tasks of scheduled
+  // tasks don't leak into the inbox.
+  const finished = (n) => (n.done || n.cancelled) && !n.archived;
+  return pick(tree, (n) => !n.date && !n.list && !finished(n),
+    (n) => !!n.date || !!n.list || finished(n), [])
+    .sort((a, b) => byCreation(a.node, b.node));
+}
+
+/** Where an archived task came from, for the archive screen: a list's name, SCHEDULE or INBOX. */
+function archiveGroup(node, listsPrefix) {
+  if (node.from && `${node.from}/`.startsWith(listsPrefix)) return node.from.slice(listsPrefix.length).split('/')[0];
+  return node.date ? 'Schedule' : 'Inbox';
 }
 
 /**
@@ -508,7 +558,7 @@ const TOOLS = [
   { id: 'week', icon: 'calendar', aria: 'Planner' },
   { id: 'lists', icon: 'list', aria: 'Lists' },
 ];
-const MODES = ['capture', 'week', 'lists'];
+const MODES = ['capture', 'week', 'lists', 'archive'];
 
 const up = (s) => String(s).toUpperCase();
 
@@ -527,6 +577,7 @@ class DocketView extends ItemView {
     this.mode = 'week';
     this.expanded = new Set(); // upcoming days the user opened
     this.openLists = new Set(); // list folders the user opened
+    this.closedArchive = new Set(); // archive groups the user closed
     this.slots = null;
   }
 
@@ -576,6 +627,7 @@ class DocketView extends ItemView {
     this.slots = { days: [] };
     if (this.mode === 'capture') this.renderCapture();
     else if (this.mode === 'lists') this.renderLists();
+    else if (this.mode === 'archive') this.renderArchive();
     else this.renderWeek();
     this.refresh();
   }
@@ -659,6 +711,47 @@ class DocketView extends ItemView {
     ui.addRow(groups, { glyph: '+', label: 'New list', onSubmit: (v) => plugin.createList(v) });
   }
 
+  /** Archive: every finished task, grouped by where it came from (Inbox, Schedule, each list). */
+  renderArchive() {
+    const el = this.scrollEl;
+    ui.header(el, { title: 'ARCHIVE' });
+    this.slots.archive = el.createDiv({ cls: 'dk-days' });
+  }
+
+  fillArchive(box) {
+    box.empty();
+    const plugin = this.plugin;
+    const prefix = `${plugin.listsPath()}/`;
+    const groups = new Map([['Inbox', []], ['Schedule', []]]);
+    for (const n of archiveNodes(this.app, plugin.settings.rootFolder)) {
+      const g = archiveGroup(n, prefix);
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(n);
+    }
+    const lists = [...groups.keys()].slice(2).sort((a, b) => a.localeCompare(b));
+    for (const name of ['Inbox', 'Schedule', ...lists]) {
+      const items = groups.get(name).sort((a, b) => (b.archived || '').localeCompare(a.archived || '') || byCreation(a, b));
+      const open = !this.closedArchive.has(name);
+      const r = ui.dayRow(box, {
+        label: up(name),
+        open,
+        onToggle: () => {
+          if (this.closedArchive.has(name)) this.closedArchive.delete(name); else this.closedArchive.add(name);
+          this.fillArchive(box);
+        },
+      });
+      r.count.setText(items.length ? String(items.length) : '');
+      if (!open || !items.length) continue;
+      const list = box.createDiv({ cls: 'dk-day-body' }).createDiv({ cls: 'dk-list' });
+      for (const node of items) {
+        const parts = [];
+        if (node.date) parts.push(fmt(node.date, 'DD.MM'));
+        if (node.archived) parts.push(`${node.cancelled ? 'DROPPED' : 'DONE'} ${fmt(node.archived, 'DD.MM')}`);
+        this.renderNode(list, node, 0, null, parts.join(' · '));
+      }
+    }
+  }
+
   showListMenu(evt, folder) {
     const plugin = this.plugin;
     const menu = new Menu();
@@ -675,8 +768,9 @@ class DocketView extends ItemView {
   refresh() {
     const s = this.slots;
     if (!s) return;
-    const tree = buildTree(this.app, this.plugin.settings.rootFolder);
     const today = this.lastDay;
+    if (s.archive) { this.fillArchive(s.archive); return; }
+    const tree = buildTree(this.app, this.plugin.settings.rootFolder, today);
 
     if (s.capture) {
       this.fill(s.capture.list, selectUnscheduled(tree), null);
@@ -686,8 +780,11 @@ class DocketView extends ItemView {
     if (s.lists) {
       // A list was added, renamed or removed: rebuild the rows.
       if (this.plugin.listFolders().map((f) => f.name).join('\n') !== s.listNames) { this.render(); return; }
+      const archived = archiveNodes(this.app, this.plugin.settings.rootFolder);
       for (const l of s.lists) {
         const items = l.folder.children ? collect(this.app, l.folder, true) : [];
+        attachArchived(items, archived, l.folder.path, today);
+        items.sort(byCreation); // oldest first, like the inbox
         const open = items.filter((n) => !n.done && !n.cancelled).length;
         l.count.setText(open ? String(open) : '');
         if (l.list) this.fill(l.list, items, null, null, null, null, true);
@@ -738,7 +835,7 @@ class DocketView extends ItemView {
       depth,
       meta: ownMeta,
       age,
-      onToggle: () => (node.cancelled ? plugin.setCancelled(node.file, false) : plugin.setDone(node.file, !node.done)),
+      onToggle: () => (node.archived ? plugin.restoreTask(node) : plugin.archiveTask(node, 'done')),
       onOpen: () => plugin.openNote(node.file),
       onMenu: (evt) => this.showMenu(evt, node),
     });
@@ -748,6 +845,17 @@ class DocketView extends ItemView {
   showMenu(evt, node) {
     const plugin = this.plugin;
     const menu = new Menu();
+    if (node.archived) {
+      menu.addItem((i) => i.setTitle('Restore task').setIcon('rotate-ccw').onClick(() => plugin.restoreTask(node)));
+      menu.addItem((i) => i.setTitle('Open note').setIcon('file-text').onClick(() => plugin.openNote(node.file)));
+      menu.addSeparator();
+      menu.addItem((i) => {
+        i.setTitle('Delete for good…').setIcon('trash-2').onClick(() => plugin.confirmDelete(node));
+        if (i.setWarning) i.setWarning(true);
+      });
+      menu.showAtMouseEvent(evt);
+      return;
+    }
     menu.addItem((i) => i.setTitle(node.date ? 'Change date…' : 'Schedule…').setIcon('calendar')
       .onClick(() => new DateModal(this.app, node.name, node.date,
         (v) => plugin.setDate(node.file, v)).open()));
@@ -777,12 +885,10 @@ class DocketView extends ItemView {
     menu.addItem((i) => i.setTitle('Open note').setIcon('file-text')
       .onClick(() => plugin.openNote(node.file)));
     menu.addSeparator();
-    menu.addItem((i) => i.setTitle(node.cancelled ? 'Restore task' : 'Won’t do').setIcon(node.cancelled ? 'rotate-ccw' : 'ban')
-      .onClick(() => plugin.setCancelled(node.file, !node.cancelled)));
-    menu.addItem((i) => {
-      i.setTitle('Delete…').setIcon('trash-2').onClick(() => plugin.confirmDelete(node));
-      if (i.setWarning) i.setWarning(true);
-    });
+    menu.addItem((i) => i.setTitle('Won’t do').setIcon('ban')
+      .onClick(() => plugin.archiveTask(node, 'cancelled')));
+    menu.addItem((i) => i.setTitle('Delete').setIcon('trash-2')
+      .onClick(() => plugin.archiveTask(node, 'cancelled'))); // to the archive, like won't do
     menu.showAtMouseEvent(evt);
   }
 }
@@ -794,6 +900,13 @@ class DocketSettingTab extends PluginSettingTab {
   display() {
     const { containerEl } = this;
     containerEl.empty();
+    new Setting(containerEl)
+      .setName('Archive')
+      .setDesc('Finished, dropped and deleted tasks, grouped by Inbox, Schedule and each list.')
+      .addButton((b) => b.setButtonText('Open archive').onClick(() => {
+        if (this.app.setting && this.app.setting.close) this.app.setting.close();
+        this.plugin.openApp('archive');
+      }));
     new Setting(containerEl)
       .setName('Planner folder')
       .setDesc('Folder in this vault that holds the task files.')
@@ -894,6 +1007,7 @@ class DocketPlugin extends Plugin {
       // Name captured notes once the vault is loaded, then whenever one arrives or changes
       // (iCloud often creates the file first and fills it a moment later).
       this.scanCaptured();
+      window.setTimeout(() => this.sweepFinished(), 10000);
       const onFile = (f) => this.queueCaptured(f);
       this.registerEvent(this.app.vault.on('create', onFile));
       this.registerEvent(this.app.vault.on('modify', onFile));
@@ -1275,6 +1389,79 @@ class DocketPlugin extends Plugin {
     }).open();
   }
 
+  archivePath() { return archivePathOf(normalizePath(this.settings.rootFolder)); }
+
+  /** Moves a task (its folder, when it has sub-tasks) into `dest`, keeping the note named after its folder. */
+  async moveTask(node, dest) {
+    await this.ensureFolder(dest);
+    const target = node.folder || node.file;
+    const name = node.folder ? node.folder.name : node.file.basename;
+    const base = this.uniqueBase(dest, name);
+    if (node.folder) {
+      await this.app.fileManager.renameFile(node.folder, normalizePath(`${dest}/${base}`));
+      if (base !== name) await this.app.fileManager.renameFile(node.file, normalizePath(`${dest}/${base}/${base}.md`));
+    } else {
+      await this.app.fileManager.renameFile(target, normalizePath(`${dest}/${base}.md`));
+    }
+  }
+
+  /** Done, won't do and delete: marks the task and moves it to the archive at once. */
+  async archiveTask(node, how, day) {
+    this.moving = this.moving || new Set();
+    if (this.moving.has(node.file.path)) return;
+    this.moving.add(node.file.path);
+    const from = (node.folder ? node.folder.parent : node.file.parent).path;
+    try {
+      await this.app.fileManager.processFrontMatter(node.file, (fm) => {
+        if (how === 'done') fm.done = true;
+        if (how === 'cancelled') fm.cancelled = true;
+        fm.archived = day || todayStr();
+        fm.archivedFrom = from;
+      });
+      await this.moveTask(node, this.archivePath());
+    } catch (e) {
+      new Notice(`Couldn't archive “${node.name}”: ${e.message}`);
+    } finally {
+      this.moving.delete(node.file.path);
+    }
+  }
+
+  /** Back where it came from, not done. */
+  async restoreTask(node) {
+    const dest = node.from || normalizePath(this.settings.rootFolder);
+    try {
+      await this.app.fileManager.processFrontMatter(node.file, (fm) => {
+        fm.done = false;
+        delete fm.cancelled;
+        delete fm.archived;
+        delete fm.archivedFrom;
+      });
+      await this.moveTask(node, dest);
+    } catch (e) {
+      new Notice(`Couldn't restore “${node.name}”: ${e.message}`);
+    }
+  }
+
+  /**
+   * Finished tasks that aren't archived yet (marked in the editor, or from before the archive):
+   * moved there on startup. Notes changed in the last two minutes are left for the next start,
+   * in case another device is still syncing them.
+   */
+  async sweepFinished() {
+    const root = normalizePath(this.settings.rootFolder);
+    const rootFolder = this.app.vault.getAbstractFileByPath(root);
+    if (!(rootFolder instanceof TFolder)) return;
+    const tree = collect(this.app, rootFolder, true, this.archivePath());
+    const finished = pick(tree, (n) => (n.done || n.cancelled) && !n.archived, null, []);
+    const now = Date.now();
+    for (const { node } of finished) {
+      const mtime = (node.file.stat && node.file.stat.mtime) || 0;
+      if (now - mtime < 120000) continue;
+      const day = node.date || (mtime && obsidian.moment ? obsidian.moment(mtime).format('YYYY-MM-DD') : todayStr());
+      await this.archiveTask(node, null, day);
+    }
+  }
+
   async setCancelled(file, cancelled) {
     await this.app.fileManager.processFrontMatter(file, (fm) => {
       if (cancelled) fm.cancelled = true; else delete fm.cancelled;
@@ -1288,8 +1475,8 @@ class DocketPlugin extends Plugin {
   confirmDelete(node) {
     const subs = this.countTasks(node);
     const message = subs
-      ? `“${node.name}” and its ${subs} sub-task${subs === 1 ? '' : 's'} will be moved to the trash.`
-      : `“${node.name}” will be moved to the trash.`;
+      ? `“${node.name}” and its ${subs} sub-task${subs === 1 ? '' : 's'} will be removed from the archive and moved to the trash.`
+      : `“${node.name}” will be removed from the archive and moved to the trash.`;
     new ConfirmModal(this.app, {
       title: 'Delete task?', message, confirm: 'Delete', onConfirm: () => this.deleteTask(node),
     }).open();
@@ -1327,4 +1514,5 @@ class DocketPlugin extends Plugin {
 module.exports = DocketPlugin;
 module.exports._logic = {
   normTime, splitTime, byTime, daysAgo, parseTitledNote, normDate, isDone, sanitizeName, buildTree, selectForDay, selectForDate, selectUnscheduled, todayStr, addDays,
+  archiveNodes, attachArchived, archiveGroup, stillShown,
 };

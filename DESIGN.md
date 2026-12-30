@@ -26,6 +26,8 @@ Docket is drawn with the **Graphite design system**, instrument style. Its token
 - **Group row** (days, lists): chevron, uppercase label, count, optional `more`.
 - **Top bar**: transparent; round gear button on an `on-primary-10` ground (Graphite g-top).
 - **Toolbar**: floating pill at the bottom centre, round icon tools (Inbox, Planner, Lists).
+- **Archive screen**: Silkscreen title, group rows for Inbox, Schedule and each list (open by default), rows with the task's date and DONE / DROPPED with the archive day. Reached from Settings; no toolbar tool is lit there.
+- **Row height**: `--dk-row` (2rem, 32px), text 6px from top and bottom, as before Graphite.
 - **Note bar**: round back button above a task note opened from Docket.
 
 Icons are Graphite's (24px grid, 1.8px line). Inbox is drawn the same way, as Graphite has none.
