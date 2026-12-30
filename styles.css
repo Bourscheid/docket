@@ -477,6 +477,7 @@ body.docket-focus.docket-editing .mobile-toolbar { position: relative; z-index: 
 
 
 body.docket-focus .mobile-navbar,
+body.docket-focus .sidebar-toggle-button,
 body.docket-focus:not(.docket-editing) .mobile-toolbar,
 body.docket-focus .workspace-ribbon,
 body.docket-focus .status-bar,

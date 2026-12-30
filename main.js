@@ -529,6 +529,7 @@ class DocketView extends ItemView {
   /** Full rebuild of the screen's structure (inputs included). */
   render() {
     if (!this.scrollEl) return;
+    this.plugin.updateFocus();
     for (const [id, el] of Object.entries(this.toolEls)) el.toggleClass('is-active', id === this.mode);
     this.lastDay = todayStr();
     this.scrollEl.empty();
@@ -832,6 +833,7 @@ class DocketPlugin extends Plugin {
     this.registerEvent(this.app.metadataCache.on('changed', r));
     this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.updateFocus()));
     this.registerEvent(this.app.workspace.on('layout-change', () => this.updateFocus()));
+    this.registerEvent(this.app.workspace.on('resize', () => this.updateFocus()));
     this.app.workspace.onLayoutReady(() => {
       this.updateFocus();
       // Name captured notes once the vault is loaded, then whenever one arrives or changes
@@ -890,7 +892,13 @@ class DocketPlugin extends Plugin {
     if (this.noteLeaf && !this.isLeafAlive(this.noteLeaf)) this.noteLeaf = null;
     const view = ws.getActiveViewOfType(DocketView);
     const editing = !!this.noteLeaf && ws.activeLeaf === this.noteLeaf;
-    const on = (!!view || editing) && !this.dismissed;
+    // On phones Obsidian doesn't always report Docket as the active view (newer mobile
+    // layouts), so also treat a Docket view that is actually on screen as active.
+    const shown = document.body.hasClass('is-mobile') && ws.getLeavesOfType(VIEW_TYPE).some((l) => {
+      const el = l.view && l.view.containerEl;
+      return !!el && el.isConnected && el.getClientRects().length > 0;
+    });
+    const on = (!!view || shown || editing) && !this.dismissed;
     document.body.toggleClass(FOCUS_CLASS, on);
     document.body.toggleClass(EDITING_CLASS, on && editing);
     if (editing) this.decorateNoteLeaf(this.noteLeaf);
