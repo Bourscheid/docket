@@ -28,9 +28,10 @@ const {
 } = obsidian;
 
 const VIEW_TYPE = 'docket-app';
+const LISTS_DIR = 'Lists'; // Planner/Lists/<List name>/<task>.md
 const FOCUS_CLASS = 'docket-focus';
 const EDITING_CLASS = 'docket-editing';
-const DEFAULT_SETTINGS = { rootFolder: 'Planner', daysAhead: 6, theme: 'mono' };
+const DEFAULT_SETTINGS = { rootFolder: 'Planner', daysAhead: 6, theme: 'mono', listsSeeded: false };
 
 /** Themes: ids match the `docket-theme-<id>` blocks in styles.css. */
 const THEMES = [
@@ -155,7 +156,18 @@ function makeNode(app, file, folder, children) {
 function buildTree(app, rootPath) {
   const root = app.vault.getAbstractFileByPath(normalizePath(rootPath));
   if (!(root instanceof TFolder)) return [];
-  return collect(app, root, true);
+  const tree = collect(app, root, true);
+  tagLists(tree, `${root.path}/${LISTS_DIR}/`);
+  return tree;
+}
+
+/** Marks every task stored under Planner/Lists/<name>/ with `list: <name>`. */
+function tagLists(nodes, prefix) {
+  for (const n of nodes) {
+    const path = n.file.path;
+    n.list = path.startsWith(prefix) ? path.slice(prefix.length).split('/')[0] : null;
+    tagLists(n.children, prefix);
+  }
 }
 
 /**
@@ -187,7 +199,8 @@ function selectForDay(tree, day) {
 function selectUnscheduled(tree) {
   // Undated, unfinished tasks. Anything dated or done is pruned with its subtree,
   // so sub-tasks of scheduled tasks don't leak into Capture.
-  return pick(tree, (n) => !n.date && !n.done && !n.cancelled, (n) => !!n.date || n.done || n.cancelled, []);
+  return pick(tree, (n) => !n.date && !n.done && !n.cancelled && !n.list,
+    (n) => !!n.date || n.done || n.cancelled || !!n.list, []);
 }
 
 /**
@@ -229,17 +242,19 @@ function fmt(day, pattern) {
 /* ---------- modals ---------- */
 
 class NameModal extends Modal {
-  constructor(app, title, onSubmit) {
+  constructor(app, title, onSubmit, value) {
     super(app);
     this.titleText = title;
     this.onSubmit = onSubmit;
+    this.value = value || '';
   }
   onOpen() {
     const { contentEl } = this;
     contentEl.addClass('docket-modal');
     contentEl.createEl('h3', { text: this.titleText });
     const input = contentEl.createEl('input', { type: 'text', cls: 'docket-modal-input' });
-    input.placeholder = 'Task name';
+    input.placeholder = 'Name';
+    input.value = this.value;
     const btn = contentEl.createEl('button', { text: 'Add', cls: 'mod-cta' });
     const submit = () => {
       const v = input.value;
@@ -376,11 +391,16 @@ const ui = {
     return row;
   },
 
-  /** Task entry line. */
-  addInput(parent, { placeholder, onSubmit }) {
-    const input = parent.createEl('input', { type: 'text', cls: 'dk-add' });
-    input.placeholder = placeholder;
+  /** Empty task row at the end of a list: a muted mark and blank text.
+   *  Tapping anywhere on the row starts typing; Enter adds and keeps the row ready for the next. */
+  addRow(parent, { glyph = '•', label = 'Add task', onSubmit }) {
+    const row = parent.createDiv({ cls: 'dk-task dk-addrow' });
+    const mark = row.createDiv({ cls: 'dk-mark is-add' });
+    mark.createSpan({ cls: 'dk-mark-glyph', text: glyph });
+    const input = row.createEl('input', { type: 'text', cls: 'dk-add' });
+    input.setAttr('aria-label', label);
     input.setAttr('enterkeyhint', 'done');
+    row.addEventListener('click', (e) => { if (e.target !== input) input.focus(); });
     input.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return;
       e.preventDefault();
@@ -392,19 +412,27 @@ const ui = {
     return input;
   },
 
-  /** Collapsible day line: "WED 23.12 ........ 2". Returns { row, count }. */
-  dayRow(parent, { label, open, onToggle }) {
+  /** Collapsible group line (a day or a list): "WED 23.12 ........ 2 ···".
+   *  `onMenu` adds a ··· button. Returns { row, count }. */
+  dayRow(parent, { label, open, onToggle, onMenu }) {
     const row = parent.createDiv({ cls: 'dk-day' });
     if (open) row.addClass('is-open');
     row.setAttr('role', 'button');
     row.setAttr('aria-expanded', String(!!open));
     row.createSpan({ cls: 'dk-day-label', text: label });
-    const count = row.createSpan({ cls: 'dk-day-count' });
+    const end = row.createSpan({ cls: 'dk-day-end' });
+    const count = end.createSpan({ cls: 'dk-day-count' });
+    if (onMenu) {
+      const more = end.createSpan({ cls: 'dk-more', text: '···' });
+      more.setAttr('role', 'button');
+      more.setAttr('aria-label', 'List actions');
+      more.addEventListener('click', (e) => { e.stopPropagation(); onMenu(e); });
+    }
     row.onclick = onToggle;
     return { row, count };
   },
 
-  /** Top bar: a fixed strip above the screen with icon buttons on the right. */
+  /** Top bar: invisible overlay in the top-right corner holding icon buttons. */
   topbar(parent, items, onSelect) {
     const bar = parent.createDiv({ cls: 'dk-topbar' });
     for (const it of items) {
@@ -438,7 +466,9 @@ const ui = {
 const TOOLS = [
   { id: 'capture', icon: 'inbox', aria: 'Inbox' },
   { id: 'week', icon: 'calendar-days', aria: 'Planner' },
+  { id: 'lists', icon: 'list', aria: 'Lists' },
 ];
+const MODES = ['capture', 'week', 'lists'];
 
 const up = (s) => String(s).toUpperCase();
 
@@ -456,6 +486,7 @@ class DocketView extends ItemView {
     this.plugin = plugin;
     this.mode = 'week';
     this.expanded = new Set(); // upcoming days the user opened
+    this.openLists = new Set(); // list folders the user opened
     this.slots = null;
   }
 
@@ -466,7 +497,7 @@ class DocketView extends ItemView {
   getState() { return { mode: this.mode }; }
 
   async setState(state, result) {
-    if (state && (state.mode === 'week' || state.mode === 'capture')) this.mode = state.mode;
+    if (state && MODES.includes(state.mode)) this.mode = state.mode;
     if (this.scrollEl) this.render();
     return super.setState(state, result);
   }
@@ -486,6 +517,7 @@ class DocketView extends ItemView {
   setMode(mode) {
     this.plugin.dismissed = false;
     this.plugin.updateFocus();
+    if (mode === 'lists') this.plugin.seedLists();
     if (this.mode !== mode) {
       this.mode = mode;
       this.render();
@@ -502,6 +534,7 @@ class DocketView extends ItemView {
     this.scrollEl.empty();
     this.slots = { days: [] };
     if (this.mode === 'capture') this.renderCapture();
+    else if (this.mode === 'lists') this.renderLists();
     else this.renderWeek();
     this.refresh();
   }
@@ -514,8 +547,7 @@ class DocketView extends ItemView {
 
     s.pending = ui.section(el, 'PENDING');
     s.today = ui.section(el, 'TODAY');
-    ui.addInput(s.today.el, {
-      placeholder: 'ADD TASK',
+    ui.addRow(s.today.el, {
       onSubmit: (v) => this.plugin.createTask(this.plugin.settings.rootFolder, v, today, true),
     });
 
@@ -536,8 +568,7 @@ class DocketView extends ItemView {
       if (open) {
         const body = days.createDiv({ cls: 'dk-day-body' });
         slot.list = body.createDiv({ cls: 'dk-list' });
-        ui.addInput(body, {
-          placeholder: 'ADD TASK',
+        ui.addRow(body, {
           onSubmit: (v) => this.plugin.createTask(this.plugin.settings.rootFolder, v, day, true),
         });
       }
@@ -549,11 +580,54 @@ class DocketView extends ItemView {
     const el = this.scrollEl;
     const s = this.slots;
     ui.header(el, { title: 'INBOX' });
-    ui.addInput(el, {
-      placeholder: 'ADD TASK',
+    s.capture = ui.section(el, null);
+    ui.addRow(s.capture.el, {
       onSubmit: (v) => this.plugin.createTask(this.plugin.settings.rootFolder, v, null, true),
     });
-    s.capture = ui.section(el, null);
+  }
+
+  renderLists() {
+    const el = this.scrollEl;
+    const s = this.slots;
+    const plugin = this.plugin;
+    ui.header(el, { title: 'LISTS' });
+    plugin.seedLists(); // first visit creates Books and Movies
+    s.lists = [];
+    const groups = el.createDiv({ cls: 'dk-days' });
+    const folders = plugin.listFolders();
+    s.listNames = folders.map((f) => f.name).join('\n');
+    for (const folder of folders) {
+      const open = this.openLists.has(folder.path);
+      const r = ui.dayRow(groups, {
+        label: up(folder.name),
+        open,
+        onToggle: () => {
+          if (this.openLists.has(folder.path)) this.openLists.delete(folder.path); else this.openLists.add(folder.path);
+          this.render();
+        },
+        onMenu: (evt) => this.showListMenu(evt, folder),
+      });
+      const slot = { folder, count: r.count, list: null };
+      if (open) {
+        const body = groups.createDiv({ cls: 'dk-day-body' });
+        slot.list = body.createDiv({ cls: 'dk-list' });
+        ui.addRow(body, { onSubmit: (v) => plugin.createTask(folder.path, v, null, true) });
+      }
+      s.lists.push(slot);
+    }
+    ui.addRow(groups, { glyph: '+', label: 'New list', onSubmit: (v) => plugin.createList(v) });
+  }
+
+  showListMenu(evt, folder) {
+    const plugin = this.plugin;
+    const menu = new Menu();
+    menu.addItem((i) => i.setTitle('Rename list…').setIcon('pencil')
+      .onClick(() => new NameModal(this.app, 'Rename list', (name) => plugin.renameList(folder, name), folder.name).open()));
+    menu.addItem((i) => {
+      i.setTitle('Delete list…').setIcon('trash-2').onClick(() => plugin.confirmDeleteList(folder));
+      if (i.setWarning) i.setWarning(true);
+    });
+    menu.showAtMouseEvent(evt);
   }
 
   /** Refill lists only, so inputs keep focus while typing. */
@@ -565,6 +639,18 @@ class DocketView extends ItemView {
 
     if (s.capture) {
       this.fill(s.capture.list, selectUnscheduled(tree), null);
+      return;
+    }
+
+    if (s.lists) {
+      // A list was added, renamed or removed: rebuild the rows.
+      if (this.plugin.listFolders().map((f) => f.name).join('\n') !== s.listNames) { this.render(); return; }
+      for (const l of s.lists) {
+        const items = l.folder.children ? collect(this.app, l.folder, true) : [];
+        const open = items.filter((n) => !n.done && !n.cancelled).length;
+        l.count.setText(open ? String(open) : '');
+        if (l.list) this.fill(l.list, items, null, null, null, null, true);
+      }
       return;
     }
 
@@ -584,10 +670,12 @@ class DocketView extends ItemView {
   }
 
   /** Renders picked items (with their sub-tasks) into a list. */
-  fill(list, items, ctxDay, metaFor, ageFor, ghosts) {
+  fill(list, items, ctxDay, metaFor, ageFor, ghosts, inList) {
     list.empty();
-    for (const { node, trail } of (ctxDay ? byTime(items) : items)) {
+    const picked = items.length && items[0].node ? items : items.map((node) => ({ node, trail: [] }));
+    for (const { node, trail } of (ctxDay ? byTime(picked) : picked)) {
       const parts = [];
+      if (node.list && !inList) parts.push(up(node.list));
       if (trail && trail.length) parts.push(up(trail.join(' / ')));
       if (metaFor) parts.push(metaFor(node));
       this.renderNode(list, node, 0, ctxDay, parts.join('  '), ageFor ? ageFor(node) : null);
@@ -724,13 +812,15 @@ class DocketPlugin extends Plugin {
     this.addRibbonIcon('calendar-days', 'Open Docket', () => this.openApp('week'));
     this.addCommand({ id: 'open-week', name: 'Open Planner', callback: () => this.openApp('week') });
     this.addCommand({ id: 'open-capture', name: 'Open Inbox', callback: () => this.openApp('capture') });
+    this.addCommand({ id: 'open-lists', name: 'Open Lists', callback: () => this.openApp('lists') });
     this.addCommand({ id: 'show-obsidian', name: 'Show Obsidian interface', callback: () => this.exitFocus() });
 
     this.addSettingTab(new DocketSettingTab(this.app, this));
 
     // Launch link for Home Screen shortcuts: obsidian://docket  or  obsidian://docket?mode=capture
     this.registerObsidianProtocolHandler('docket', (params) => {
-      const mode = params && (params.mode === 'capture' || params.mode === 'inbox') ? 'capture' : 'week';
+      const m = params && params.mode;
+      const mode = m === 'capture' || m === 'inbox' ? 'capture' : m === 'lists' ? 'lists' : 'week';
       const go = () => this.openApp(mode);
       if (this.app.workspace.layoutReady) go(); else this.app.workspace.onLayoutReady(go);
     });
@@ -977,6 +1067,63 @@ class DocketPlugin extends Plugin {
 
   async setDone(file, done) {
     await this.app.fileManager.processFrontMatter(file, (fm) => { fm.done = !!done; });
+  }
+
+  listsPath() {
+    return normalizePath(`${this.settings.rootFolder}/${LISTS_DIR}`);
+  }
+
+  /** Folders under Planner/Lists, by name. */
+  listFolders() {
+    const dir = this.app.vault.getAbstractFileByPath(this.listsPath());
+    if (!(dir instanceof TFolder)) return [];
+    return dir.children.filter((c) => c instanceof TFolder).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** Creates the starter lists once; deleting them later doesn't bring them back. */
+  async seedLists() {
+    if (this.settings.listsSeeded) return;
+    this.settings.listsSeeded = true;
+    await this.saveSettings();
+    if (this.listFolders().length) return;
+    for (const name of ['Books', 'Movies']) await this.ensureFolder(`${this.listsPath()}/${name}`);
+  }
+
+  async createList(rawName) {
+    const name = sanitizeName(rawName);
+    if (!name) return;
+    const path = normalizePath(`${this.listsPath()}/${name}`);
+    if (this.app.vault.getAbstractFileByPath(path)) { new Notice(`A list called “${name}” already exists.`); return; }
+    await this.ensureFolder(this.listsPath());
+    await this.app.vault.createFolder(path);
+    this.refreshViews(true);
+  }
+
+  async renameList(folder, rawName) {
+    const name = sanitizeName(rawName);
+    if (!name || name === folder.name) return;
+    const path = normalizePath(`${this.listsPath()}/${name}`);
+    if (this.app.vault.getAbstractFileByPath(path)) { new Notice(`A list called “${name}” already exists.`); return; }
+    await this.app.fileManager.renameFile(folder, path);
+    this.refreshViews(true);
+  }
+
+  confirmDeleteList(folder) {
+    const n = collect(this.app, folder, true).reduce((a, node) => a + 1 + this.countTasks(node), 0);
+    new ConfirmModal(this.app, {
+      title: 'Delete list?',
+      message: n
+        ? `“${folder.name}” and its ${n} task${n === 1 ? '' : 's'} will be moved to the trash.`
+        : `The list “${folder.name}” will be moved to the trash.`,
+      confirm: 'Delete',
+      onConfirm: async () => {
+        try {
+          if (this.app.fileManager.trashFile) await this.app.fileManager.trashFile(folder);
+          else await this.app.vault.trash(folder, true);
+        } catch (e) { new Notice(`Couldn't delete “${folder.name}”: ${e.message}`); }
+        this.refreshViews(true);
+      },
+    }).open();
   }
 
   async setCancelled(file, cancelled) {

@@ -236,7 +236,7 @@ body.theme-dark.docket-theme-cream .dk-note-bar {
   flex: 1 1 auto;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: var(--dk-space-1) var(--dk-space-5) var(--dk-space-6);
+  padding: var(--dk-space-6) var(--dk-space-5) var(--dk-space-6);
 }
 
 /* =====================================================================
@@ -328,13 +328,15 @@ body.theme-dark.docket-theme-cream .dk-note-bar {
   cursor: pointer;
 }
 
-/* add input */
+/* add row: empty task at the end of a list */
+.dk-addrow { cursor: text; }
+.dk-mark.is-add { color: var(--dk-fg-muted); cursor: text; }
 .docket-root input.dk-add {
-  display: block;
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   height: auto;
-  margin-top: var(--dk-space-2);
-  padding: var(--dk-space-1) 0;
+  margin: 0;
+  padding: 6px 0;
   background: transparent;
   border: none;
   border-radius: 0;
@@ -343,11 +345,11 @@ body.theme-dark.docket-theme-cream .dk-note-bar {
   color: var(--dk-fg);
   font-family: var(--dk-font);
   font-size: var(--dk-text-md);
+  line-height: var(--dk-leading-text);
   letter-spacing: var(--dk-track-text);
+  text-transform: none;
 }
-.docket-root input.dk-add::placeholder { color: var(--dk-fg-muted); letter-spacing: var(--dk-track-label); }
 .docket-root input.dk-add:focus { box-shadow: none; }
-.dk-header + input.dk-add { margin-top: var(--dk-space-5); }
 
 /* day row */
 .dk-days { margin-top: var(--dk-space-6); }
@@ -359,19 +361,23 @@ body.theme-dark.docket-theme-cream .dk-note-bar {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
+.dk-day-end { display: flex; align-items: center; gap: var(--dk-space-2); }
 .dk-day-count { color: var(--dk-fg-muted); }
+.dk-day .dk-more { flex-basis: auto; width: var(--dk-hit); }
 .dk-day.is-open .dk-day-label { font-weight: var(--dk-weight-bold); }
 .dk-day-body { padding: 0 0 var(--dk-space-4); }
 
-/* top bar: fixed strip above the scrolling screen */
+/* top bar: invisible overlay in the top-right corner */
 .dk-topbar {
-  flex: 0 0 auto;
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 5;
   display: flex;
-  justify-content: flex-end;
   align-items: center;
   gap: var(--dk-space-1);
   padding: var(--dk-space-2) var(--dk-space-3) 0;
-  background: var(--dk-bg);
+  background: transparent;
 }
 .dk-top-btn {
   display: flex;
@@ -466,4 +472,7 @@ body.docket-focus .workspace-leaf-content[data-type="docket-app"] > .view-header
 }
 body.docket-focus .workspace-leaf-content[data-type="docket-app"] .dk-topbar {
   padding-top: calc(var(--dk-space-2) + env(safe-area-inset-top));
+}
+body.docket-focus .workspace-leaf-content[data-type="docket-app"] .dk-screen {
+  padding-top: calc(var(--dk-space-6) + env(safe-area-inset-top));
 }
