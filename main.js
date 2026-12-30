@@ -454,6 +454,7 @@ const ui = {
   swipe(wrap, row, start, end) {
     const W = 44; // one button's width
     const sides = {};
+    const bars = {};
     for (const [side, btns] of [['start', start], ['end', end]]) {
       if (!btns || !btns.length) continue;
       const bar = wrap.createDiv({ cls: `dk-actions is-${side}` });
@@ -464,13 +465,23 @@ const ui = {
         el.addEventListener('click', (e) => { e.stopPropagation(); ui.closeSwipe(); b.run(); });
       }
       sides[side] = btns.length * W;
+      bars[side] = bar;
       wrap.prepend(bar);
     }
     if (!sides.start && !sides.end) return;
     let x0 = 0, y0 = 0, base = 0, dx = 0, dragging = false, decided = false, id = null;
     const set = (v, anim) => {
-      row.style.transition = anim ? 'transform .2s cubic-bezier(.2,.8,.2,1)' : 'none';
+      const tr = anim ? 'transform .2s cubic-bezier(.2,.8,.2,1)' : 'none';
+      row.style.transition = tr;
       row.style.transform = v ? `translateX(${v}px)` : '';
+      // Each button appears only once its whole place is uncovered, so none is ever cut.
+      const shown = Math.abs(v);
+      for (const [side, bar] of Object.entries(bars)) {
+        const open = (side === 'start' && v > 0) || (side === 'end' && v < 0);
+        const btns = [...bar.children];
+        const order = side === 'start' ? btns : btns.slice().reverse(); // nearest the screen edge first
+        order.forEach((b, i) => b.toggleClass('is-shown', open && shown >= (i + 1) * W - 4));
+      }
       wrap.toggleClass('is-open-start', v > 0);
       wrap.toggleClass('is-open-end', v < 0);
       wrap.dkOffset = v;
