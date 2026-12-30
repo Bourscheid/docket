@@ -34,20 +34,56 @@ const EDITING_CLASS = 'docket-editing';
 const STRAY_CLASS = 'docket-stray';
 /* Never hidden by focus mode: Obsidian's menus, dialogs, notices, tooltips and keyboard toolbar. */
 const STRAY_KEEP = '.modal-container, .menu, .notice-container, .tooltip, .suggestion-container, .prompt, .mobile-toolbar, .docket-overlay';
-const DEFAULT_SETTINGS = { rootFolder: 'Planner', daysAhead: 6, theme: 'mono', listsSeeded: false, showObsidian: false };
+const DEFAULT_SETTINGS = { rootFolder: 'Planner', daysAhead: 6, theme: 'graphite', listsSeeded: false, showObsidian: false };
 
-/** Themes: ids match the `docket-theme-<id>` blocks in styles.css. */
+/* Graphite icons (24px grid, 1.8px line, round ends). `inbox` is drawn the same way: Graphite has none. */
+const GICONS = {
+ "settings": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 7.5h8.5M17.5 7.5H20M4 16.5h2.5M11.5 16.5H20\"/><circle cx=\"15\" cy=\"7.5\" r=\"2.5\"/><circle cx=\"9\" cy=\"16.5\" r=\"2.5\"/></svg>",
+ "calendar": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"4\" y=\"5.5\" width=\"16\" height=\"14\" rx=\"2\"/><path d=\"M4 10h16M8 3.5v4M16 3.5v4\"/></svg>",
+ "list": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01\"/></svg>",
+ "back": "<svg class=\"g-i g-flip\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 12H4.5M11 5.5 4.5 12l6.5 6.5\"/></svg>",
+ "more": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h.01M12 12h.01M19 12h.01\" stroke-width=\"2.6\"/></svg>",
+ "right": "<svg class=\"g-i g-flip\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M9.5 5.5 16 12l-6.5 6.5\"/></svg>",
+ "down": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 10l6 6 6-6\"/></svg>",
+ "inbox": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 13.5 6.6 6.3A2 2 0 0 1 8.5 5h7a2 2 0 0 1 1.9 1.3L20 13.5\"/><path d=\"M4 13.5V17a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3.5h-4.5l-1.2 2h-4.6l-1.2-2Z\"/></svg>"
+};
+function gIcon(el, name) { el.innerHTML = GICONS[name] || ''; return el; }
+
+/* Graphite themes: `graphite` plus every ready-made one, each with the side it was drawn for.
+ * The other side is the same theme with primary and on-primary changed over (Graphite's rule). */
 const THEMES = [
-  { id: 'mono', label: 'Mono' },
-  { id: 'peach', label: 'Peach' },
-  { id: 'sand', label: 'Sand' },
-  { id: 'sage', label: 'Sage' },
-  { id: 'blue', label: 'Dusty Blue' },
-  { id: 'blush', label: 'Blush' },
-  { id: 'white', label: 'Paper White' },
-  { id: 'taupe', label: 'Taupe' },
-  { id: 'cream', label: 'Cream' },
+  { id: 'graphite', label: 'Graphite', mode: 'dark' },
+  { id: 'slate', label: 'Slate', mode: 'dark' },
+  { id: 'neon', label: 'Neon', mode: 'dark' },
+  { id: 'cavern', label: 'Cavern', mode: 'dark' },
+  { id: 'occult', label: 'Occult', mode: 'dark' },
+  { id: 'phosphor', label: 'Phosphor', mode: 'dark' },
+  { id: 'pinball', label: 'Pinball', mode: 'dark' },
+  { id: 'inspector', label: 'Inspector', mode: 'dark' },
+  { id: 'lavender', label: 'Lavender', mode: 'light' },
+  { id: 'pastel', label: 'Pastel', mode: 'light' },
+  { id: 'sprite', label: 'Sprite', mode: 'light' },
+  { id: 'doodle', label: 'Doodle', mode: 'light' },
+  { id: 'peach', label: 'Peach', mode: 'light' },
+  { id: 'sand', label: 'Sand', mode: 'light' },
+  { id: 'sage', label: 'Sage', mode: 'light' },
+  { id: 'dusty-blue', label: 'Dusty blue', mode: 'light' },
+  { id: 'blush', label: 'Blush', mode: 'light' },
+  { id: 'paper-white', label: 'Paper white', mode: 'light' },
+  { id: 'taupe', label: 'Taupe', mode: 'light' },
+  { id: 'cream', label: 'Cream', mode: 'light' },
 ];
+/* Docket's themes before Graphite, and what they became */
+const OLD_THEMES = { mono: 'graphite', blue: 'dusty-blue', white: 'paper-white' };
+
+/** The `data-theme` value Graphite expects for a theme on the given side. */
+function graphiteTheme(id, mode) {
+  if (id === 'graphite') return mode;
+  const t = THEMES.find((x) => x.id === id);
+  if (!t) return mode;
+  return t.mode === mode ? id : `${id}-${mode}`;
+}
+
 
 /* ---------- pure helpers (no Obsidian UI) ---------- */
 
@@ -387,7 +423,7 @@ const ui = {
     if (node.hasNotes) title.createSpan({ cls: 'dk-notes', text: '≡', attr: { 'aria-label': 'Has notes' } });
     if (meta) main.createDiv({ cls: 'dk-meta', text: meta });
     main.onclick = onOpen;
-    const more = row.createDiv({ cls: 'dk-more', text: '···' });
+    const more = gIcon(row.createDiv({ cls: 'dk-more' }), 'more');
     more.setAttr('role', 'button');
     more.setAttr('aria-label', 'Task actions');
     more.onclick = onMenu;
@@ -422,11 +458,12 @@ const ui = {
     if (open) row.addClass('is-open');
     row.setAttr('role', 'button');
     row.setAttr('aria-expanded', String(!!open));
+    gIcon(row.createSpan({ cls: 'dk-chev' }), open ? 'down' : 'right');
     row.createSpan({ cls: 'dk-day-label', text: label });
     const end = row.createSpan({ cls: 'dk-day-end' });
     const count = end.createSpan({ cls: 'dk-day-count' });
     if (onMenu) {
-      const more = end.createSpan({ cls: 'dk-more', text: '···' });
+      const more = gIcon(end.createSpan({ cls: 'dk-more' }), 'more');
       more.setAttr('role', 'button');
       more.setAttr('aria-label', 'List actions');
       more.addEventListener('click', (e) => { e.stopPropagation(); onMenu(e); });
@@ -440,7 +477,7 @@ const ui = {
     const bar = parent.createDiv({ cls: 'dk-topbar' });
     for (const it of items) {
       const b = bar.createDiv({ cls: 'dk-top-btn' });
-      setIcon(b, it.icon);
+      gIcon(b, it.icon);
       b.setAttr('role', 'button');
       b.setAttr('aria-label', it.aria);
       b.onclick = () => onSelect(it.id);
@@ -454,7 +491,7 @@ const ui = {
     const els = {};
     for (const it of items) {
       const b = bar.createDiv({ cls: it.icon ? 'dk-tool is-icon' : 'dk-tool' });
-      if (it.icon) setIcon(b, it.icon); else b.setText(it.label);
+      if (it.icon) gIcon(b, it.icon); else b.setText(it.label);
       b.setAttr('role', 'button');
       b.setAttr('aria-label', it.aria || it.label);
       b.onclick = () => onSelect(it.id);
@@ -468,7 +505,7 @@ const ui = {
 
 const TOOLS = [
   { id: 'capture', icon: 'inbox', aria: 'Inbox' },
-  { id: 'week', icon: 'calendar-days', aria: 'Planner' },
+  { id: 'week', icon: 'calendar', aria: 'Planner' },
   { id: 'lists', icon: 'list', aria: 'Lists' },
 ];
 const MODES = ['capture', 'week', 'lists'];
@@ -531,6 +568,7 @@ class DocketView extends ItemView {
   /** Full rebuild of the screen's structure (inputs included). */
   render() {
     if (!this.scrollEl) return;
+    this.plugin.applyTheme();
     this.plugin.updateFocus();
     for (const [id, el] of Object.entries(this.toolEls)) el.toggleClass('is-active', id === this.mode);
     this.lastDay = todayStr();
@@ -769,7 +807,7 @@ class DocketSettingTab extends PluginSettingTab {
         }));
     new Setting(containerEl)
       .setName('Theme')
-      .setDesc('Paper colours for Docket. Each has a light and a dark version that follows Obsidian.')
+      .setDesc('Graphite themes. Each has a light and a dark side, which follows Obsidian.')
       .addDropdown((d) => {
         for (const th of THEMES) d.addOption(th.id, th.label);
         d.setValue(this.plugin.settings.theme || 'mono');
@@ -786,26 +824,19 @@ class DocketSettingTab extends PluginSettingTab {
         .setValue(!!this.plugin.settings.showObsidian)
         .onChange((v) => this.plugin.setShowObsidian(v)));
     // Obsidian 1.16+ on phones draws its navigation natively, which no plugin can hide.
-    // Turning off its Native interface brings back web navigation that Docket can cover.
+    // Where this Obsidian exposes that setting, offer it here.
     const nativeKey = this.plugin.nativeInterfaceKey();
-    const native = new Setting(containerEl)
-      .setName('Obsidian native interface')
-      .setDesc(nativeKey
-        ? 'Obsidian’s native buttons stay on top of Docket. Turn this off for a fully clean full screen (restart Obsidian after changing it).'
-        : 'Obsidian’s native buttons stay on top of Docket. Turn off Native interface in Obsidian’s Interface settings for a fully clean full screen.');
     if (nativeKey) {
-      native.addToggle((tg) => tg
-        .setValue(!!this.app.vault.getConfig(nativeKey))
-        .onChange((v) => {
-          this.app.vault.setConfig(nativeKey, v);
-          new Notice('Restart Obsidian to apply the interface change.');
-        }));
+      new Setting(containerEl)
+        .setName('Obsidian native interface')
+        .setDesc('Its buttons stay on top of Docket. Turn it off for a clean full screen, then restart Obsidian.')
+        .addToggle((tg) => tg
+          .setValue(!!this.app.vault.getConfig(nativeKey))
+          .onChange((v) => {
+            this.app.vault.setConfig(nativeKey, v);
+            new Notice('Restart Obsidian to apply the interface change.');
+          }));
     }
-    native.addButton((b) => b.setButtonText('Open Interface settings').onClick(() => this.plugin.openObsidianInterfaceSettings()));
-    new Setting(containerEl)
-      .setName('Copy interface debug info')
-      .setDesc('If parts of Obsidian still show over Docket, copy this and send it to whoever helps you.')
-      .addButton((b) => b.setButtonText('Copy').onClick(() => this.plugin.copyDebugInfo()));
     new Setting(containerEl)
       .setName('Days after today')
       .setDesc('How many upcoming days the Planner screen lists below today (0–13).')
@@ -828,7 +859,7 @@ class DocketPlugin extends Plugin {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
     this.refreshTimer = null;
 
-    this.applyTheme();
+    this.registerEvent(this.app.workspace.on('css-change', () => this.applyTheme()));
     this.registerView(VIEW_TYPE, (leaf) => new DocketView(leaf, this));
 
     this.addRibbonIcon('calendar-days', 'Open Docket', () => this.openApp('week'));
@@ -857,8 +888,8 @@ class DocketPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('resize', () => this.updateFocus()));
     // Obsidian can re-create its floating buttons (e.g. after scrolling): keep checking while focused.
     this.registerInterval(window.setInterval(() => this.hideStrays(), 1500));
-    this.addCommand({ id: 'copy-debug', name: 'Copy interface debug info', callback: () => this.copyDebugInfo() });
     this.app.workspace.onLayoutReady(() => {
+      this.applyTheme();
       this.updateFocus();
       // Name captured notes once the vault is loaded, then whenever one arrives or changes
       // (iCloud often creates the file first and fills it a moment later).
@@ -878,18 +909,20 @@ class DocketPlugin extends Plugin {
     }, 30 * 1000));
   }
 
+  /** Graphite theme on Docket's own elements; the side follows Obsidian's light or dark mode. */
   applyTheme() {
-    const body = document.body;
-    for (const th of THEMES) body.removeClass(`docket-theme-${th.id}`);
-    const id = THEMES.some((th) => th.id === this.settings.theme) ? this.settings.theme : 'mono';
-    if (id !== 'mono') body.addClass(`docket-theme-${id}`);
+    if (OLD_THEMES[this.settings.theme]) this.settings.theme = OLD_THEMES[this.settings.theme];
+    if (!THEMES.some((x) => x.id === this.settings.theme)) this.settings.theme = 'graphite';
+    const mode = document.body.classList.contains('theme-dark') ? 'dark' : 'light';
+    const value = graphiteTheme(this.settings.theme, mode);
+    document.querySelectorAll('.docket-root, .dk-note-bar').forEach((el) => el.setAttribute('data-theme', value));
+    for (const th of THEMES) document.body.removeClass(`docket-theme-${th.id}`); // classes from before Graphite
   }
 
   onunload() {
     this.placeOverlay(false);
     this.clearStrays();
     if (this.overlayEl) this.overlayEl.remove();
-    for (const th of THEMES) document.body.removeClass(`docket-theme-${th.id}`);
     document.body.removeClass(FOCUS_CLASS);
     document.body.removeClass(EDITING_CLASS);
     document.querySelectorAll('.docket-note-bar').forEach((el) => el.remove());
@@ -1006,31 +1039,6 @@ class DocketPlugin extends Plugin {
     document.querySelectorAll(`.${STRAY_CLASS}`).forEach((el) => el.removeClass(STRAY_CLASS));
   }
 
-  /** Describes what is on screen outside Docket, for troubleshooting. */
-  async copyDebugInfo() {
-    const root = this.focusRoot();
-    const seen = new Set();
-    const lines = [`Docket ${this.manifest.version} · focus ${document.body.hasClass(FOCUS_CLASS)} · ${window.innerWidth}x${window.innerHeight}`,
-      `body: ${document.body.className}`];
-    const describe = (el) => {
-      const chain = [];
-      for (let n = el; n && n !== document.body && chain.length < 8; n = n.parentElement) {
-        chain.push(`${n.tagName.toLowerCase()}${n.className && typeof n.className === 'string' ? `.${n.className.trim().split(/\s+/).join('.')}` : ''}`);
-      }
-      return chain.join(' < ');
-    };
-    for (const [x, y] of this.samplePoints()) {
-      for (const el of document.elementsFromPoint(x, y)) {
-        if (root && root.contains(el)) break;
-        const d = describe(el);
-        if (!seen.has(d)) { seen.add(d); lines.push(`@${Math.round(x)},${Math.round(y)} ${d}`); }
-        break;
-      }
-    }
-    const text = lines.join('\n');
-    try { await navigator.clipboard.writeText(text); new Notice('Docket: interface info copied — paste it in the chat.'); }
-    catch (e) { console.log(text); new Notice('Docket: couldn’t copy; info written to the console.'); }
-  }
 
   isLeafAlive(leaf) {
     let alive = false;
@@ -1046,7 +1054,7 @@ class DocketPlugin extends Plugin {
     if (el.querySelector(':scope > .docket-note-bar')) return;
     const bar = createDiv({ cls: 'docket-note-bar dk-note-bar' });
     el.prepend(bar);
-    const back = bar.createDiv({ cls: 'dk-note-back', text: '< DOCKET' });
+    const back = gIcon(bar.createDiv({ cls: 'dk-note-back' }), 'back');
     back.setAttr('role', 'button');
     back.setAttr('aria-label', 'Back to Docket');
     back.onclick = () => this.backToDocket();
@@ -1071,17 +1079,6 @@ class DocketPlugin extends Plugin {
   nativeInterfaceKey() {
     const cfg = (this.app.vault && this.app.vault.config) || {};
     return Object.keys(cfg).find((k) => /native/i.test(k) && /interface|ui|chrome/i.test(k) && typeof cfg[k] === 'boolean') || null;
-  }
-
-  /** Opens Obsidian's own Interface settings page (falls back to Appearance). */
-  openObsidianInterfaceSettings() {
-    const s = this.app.setting;
-    if (!s || !s.openTabById) { new Notice('Open Settings → Interface in Obsidian.'); return; }
-    if (s.open) s.open();
-    const tabs = s.settingTabs || [];
-    const tab = tabs.find((x) => x.id === 'interface' || /^interface$/i.test(x.name || ''))
-      || tabs.find((x) => x.id === 'appearance');
-    s.openTabById(tab ? tab.id : 'appearance');
   }
 
   async setShowObsidian(show) {

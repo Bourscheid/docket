@@ -31,16 +31,16 @@ Planner/
 
 ## Screens
 
-Docket opens full screen and hides the rest of Obsidian. The look is minimal mono (see `DESIGN.md` for tokens and components). A floating toolbar at the bottom switches screens, and a gear at the top right opens settings:
+Docket opens full screen and hides the rest of Obsidian. The look comes from the Graphite design system in its instrument style (see `DESIGN.md`). A floating toolbar at the bottom switches screens, and a gear at the top right opens settings:
 
 - **Inbox** (tray icon): quick entry of unscheduled tasks, plus the unscheduled list.
 - **Lists** (list icon): lists such as Books and Movies. Each list is a folder in `Planner/Lists/`; tap a list to open it, `···` to rename or delete it, and the `+` row to make a new one. A list task can get a date too, then it also shows in the Planner.
 - **Planner** (calendar icon): PENDING (overdue, only when there is any), TODAY with an empty row at the end for new tasks, then a row per upcoming day with its task count (tap to expand).
-- **Settings** (gear, top right): theme (Mono plus eight paper colours, each with a dark version), planner folder, days to list, a **Show Obsidian interface** toggle (on: Obsidian's tabs and buttons stay visible; off: Docket is full screen), **Obsidian native interface** (on Obsidian 1.16+ phones the native navigation can't be hidden by plugins; this opens Obsidian's Interface settings, or switches it directly when available), and **Copy interface debug info** for troubleshooting.
+- **Settings** (gear, top right): theme (every Graphite theme: Graphite, the dark and light ready-made ones, and the eight paper themes, each with a light and a dark side that follows Obsidian), planner folder, days to list, a **Show Obsidian interface** toggle (on: Obsidian's tabs and buttons stay visible; off: Docket is full screen), and, where this Obsidian exposes it, an **Obsidian native interface** toggle (on 1.16+ phones the native navigation can't be hidden by plugins).
 
 Tasks use bullet-journal marks: `•` task, `○` event (has a time), `×` done, struck through = won't do, `>` migrated (left behind on a day when the task moves to a later one). Type a time first to create an event: `07:30 dentista`. Tap the mark to complete or reopen a task, its name to open the note in Obsidian's editor (still full screen; "< DOCKET" at the top goes back), and **···** to schedule, move to today, migrate to the next day, set or remove a time, unschedule, add a sub-task, mark as won't do, or delete (moves the file, and any sub-tasks, to the trash). Overdue tasks are tinted: yellow when due yesterday, red when older.
 
-Font: Space Mono (SIL Open Font License 1.1, see `FONT-LICENSE.txt`).
+Fonts: IBM Plex Mono and Silkscreen (SIL Open Font License 1.1, see `FONT-LICENSE.txt`).
 
 ## Home Screen shortcut (iPhone/iPad)
 
