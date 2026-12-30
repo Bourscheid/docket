@@ -513,7 +513,7 @@ const ui = {
     const end = row.createSpan({ cls: 'dk-day-end' });
     const count = end.createSpan({ cls: 'dk-day-count' });
     if (onMenu) {
-      const more = gIcon(end.createSpan({ cls: 'dk-more' }), 'more');
+      const more = gIcon(row.createDiv({ cls: 'dk-more' }), 'more'); // same element and place as on task rows
       more.setAttr('role', 'button');
       more.setAttr('aria-label', 'List actions');
       more.addEventListener('click', (e) => { e.stopPropagation(); onMenu(e); });
@@ -887,8 +887,10 @@ class DocketView extends ItemView {
     menu.addSeparator();
     menu.addItem((i) => i.setTitle('Won’t do').setIcon('ban')
       .onClick(() => plugin.archiveTask(node, 'cancelled')));
-    menu.addItem((i) => i.setTitle('Delete').setIcon('trash-2')
-      .onClick(() => plugin.archiveTask(node, 'cancelled'))); // to the archive, like won't do
+    menu.addItem((i) => {
+      i.setTitle('Delete…').setIcon('trash-2').onClick(() => plugin.confirmDelete(node));
+      if (i.setWarning) i.setWarning(true);
+    });
     menu.showAtMouseEvent(evt);
   }
 }
@@ -1475,8 +1477,8 @@ class DocketPlugin extends Plugin {
   confirmDelete(node) {
     const subs = this.countTasks(node);
     const message = subs
-      ? `“${node.name}” and its ${subs} sub-task${subs === 1 ? '' : 's'} will be removed from the archive and moved to the trash.`
-      : `“${node.name}” will be removed from the archive and moved to the trash.`;
+      ? `“${node.name}” and its ${subs} sub-task${subs === 1 ? '' : 's'} will be deleted for good (moved to the trash).`
+      : `“${node.name}” will be deleted for good (moved to the trash).`;
     new ConfirmModal(this.app, {
       title: 'Delete task?', message, confirm: 'Delete', onConfirm: () => this.deleteTask(node),
     }).open();
