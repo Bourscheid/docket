@@ -718,8 +718,10 @@ class DocketView extends ItemView {
     c.empty();
     c.addClass('docket-root');
     ui.topbar(c, [{ id: 'settings', icon: 'settings', aria: 'Settings' }], () => this.plugin.openSettings());
-    this.scrollEl = c.createDiv({ cls: 'dk-screen' });
-    this.scrollEl.addEventListener('scroll', () => ui.closeSwipe(), { passive: true });
+    // The screen scrolls up and down; the page inside it clips sideways, so nothing ever scrolls horizontally.
+    this.screenEl = c.createDiv({ cls: 'dk-screen' });
+    this.scrollEl = this.screenEl.createDiv({ cls: 'dk-page' });
+    this.screenEl.addEventListener('scroll', () => ui.closeSwipe(), { passive: true });
     c.addEventListener('pointerdown', (e) => {
       if (ui.openSwipe && !ui.openSwipe.contains(e.target)) ui.closeSwipe();
     }, true);
@@ -735,7 +737,7 @@ class DocketView extends ItemView {
     if (this.mode !== mode) {
       this.mode = mode;
       this.render();
-      this.scrollEl.scrollTop = 0;
+      this.screenEl.scrollTop = 0;
       this.app.workspace.requestSaveLayout();
     }
   }

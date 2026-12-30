@@ -770,9 +770,17 @@
 .dk-screen {
   flex: 1 1 auto;
   overflow-y: auto;
+  overflow-x: hidden;              /* never scrolls sideways: a sliding row is cut at the screen edge only */
+  overscroll-behavior-x: none;
+  touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
-  padding: var(--space-32) var(--space-24) calc(var(--size-tool) + var(--space-48) + env(safe-area-inset-bottom));
 }
+.dk-page {
+  padding: var(--space-32) var(--space-24) calc(var(--size-tool) + var(--space-48) + env(safe-area-inset-bottom));
+  overflow-x: clip;                /* clips sideways without becoming scrollable */
+  min-height: 100%;
+}
+@supports not (overflow-x: clip) { .dk-page { overflow-x: hidden; } }
 
 /* ---------- header (Graphite: display for the name of a page) ---------- */
 .dk-title {
@@ -1176,4 +1184,4 @@ body.docket-focus .workspace-leaf-content[data-type="docket-app"] > .view-header
   display: none !important;
 }
 body.docket-focus .docket-overlay .dk-topbar { padding-top: calc(var(--space-10) + env(safe-area-inset-top)); }
-body.docket-focus .docket-overlay .dk-screen { padding-top: calc(var(--space-32) + env(safe-area-inset-top)); }
+body.docket-focus .docket-overlay .dk-page { padding-top: calc(var(--space-32) + env(safe-area-inset-top)); }
