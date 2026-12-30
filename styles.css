@@ -809,6 +809,7 @@
   align-items: flex-start;
   gap: var(--space-8);
   min-height: var(--dk-row);
+  padding-inline-start: calc(var(--dk-indent) * var(--dk-depth, 0));
   font-size: var(--text-control);
   line-height: 1.4;
 }
@@ -869,7 +870,10 @@
   border-radius: var(--radius-lg);
 }
 .dk-swipe.is-late-1 > .dk-task,
-.dk-swipe.is-late-2 > .dk-task { padding-inline: var(--space-10); border-radius: var(--radius-lg); }
+.dk-swipe.is-late-2 > .dk-task {
+  padding-inline: calc(var(--space-10) + var(--dk-indent) * var(--dk-depth, 0)) var(--space-10);
+  border-radius: var(--radius-lg);
+}
 .dk-swipe.is-late-1 > .dk-task { background: var(--dk-late-1); }
 .dk-swipe.is-late-2 > .dk-task { background: var(--dk-late-2); }
 .dk-task.is-late-1 :is(.dk-meta, .dk-notes, .dk-time),

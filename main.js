@@ -582,7 +582,7 @@ const ui = {
     else if (node.cancelled) row.addClass('is-cancelled');
     else if (node.done) row.addClass('is-done');
     if (age) row.addClass(`is-${age}`);
-    row.style.paddingLeft = `calc(var(--dk-indent) * ${depth})`;
+    row.style.setProperty('--dk-depth', String(depth)); // sub-task level; CSS turns it into the indent
     ui.mark(row, node, onToggle, ghost);
     const main = row.createDiv({ cls: 'dk-task-main' });
     const title = main.createDiv({ cls: 'dk-task-title' });
