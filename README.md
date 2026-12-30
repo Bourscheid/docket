@@ -95,3 +95,7 @@ Inbox and lists are in creation order, oldest at the top, newest at the bottom.
 - Finished tasks: swipe right to **Restore**, swipe left to **Delete** for good.
 - The ··· menus show only while **Show Obsidian interface** or Obsidian's native interface is on. Other changes (time, unscheduling, renaming a list) are made in the note or folder itself; a task's time is its `time` property.
 
+## Bands
+
+Planner, Lists and Archive show every section open, each on its own ground: today in the theme's accent colour (late tasks on top), then each following day or list a step lighter, fading toward the page.
+

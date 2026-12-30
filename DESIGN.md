@@ -25,7 +25,7 @@ Docket is drawn with the **Graphite design system**, instrument style. Its token
 - **···**: shown only with `body.docket-show-more` (Obsidian interface or native interface on).
 - **Late task**: the same row on a tinted ground, `--radius-lg`.
 - **Add row**: an empty dot row with a field; tapping anywhere on it starts typing.
-- **Group row** (days, lists): chevron, uppercase label, count, optional `more`.
+- **Band** (Planner, Lists, Archive): a full-width section on its own ground, always open (no dropdowns). Today (late tasks first, then today's) is the accent, with the darker of the theme's two colours as ink. The other bands mix the theme's ink into its paper, deepest first (28%) down to 5%, so they fade toward the ground. Graphite's on-primary-N mixes are worked out again on each band; names there use 88% ink. Late rows keep the theme's own paper and ink.
 - **Top bar**: transparent; round gear button on an `on-primary-10` ground (Graphite g-top).
 - **Toolbar**: floating pill at the bottom centre, round icon tools (Inbox, Planner, Lists).
 - **Archive screen**: Silkscreen title, group rows for Inbox, Schedule and each list (open by default), rows with the task's date and DONE / DROPPED with the archive day. Reached from Settings; no toolbar tool is lit there.

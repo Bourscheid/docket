@@ -747,7 +747,9 @@
 .dk-note-bar {
   /* Docket's own tokens, derived from Graphite's */
   --dk-indent: 1.625rem;                                                   /* one sub-task level */
-  --dk-row: 2rem;                                                          /* a task row's tap height (32px), as before Graphite */
+  --dk-row: 2rem;
+  --dk-paper: var(--primary);   /* the theme's own ground and ink, kept for rows that sit on other grounds */
+  --dk-ink: var(--on-primary);                                                          /* a task row's tap height (32px), as before Graphite */
   --dk-late-1: color-mix(in srgb, var(--warn) 22%, var(--primary));        /* due yesterday */
   --dk-late-2: color-mix(in srgb, var(--danger-ink) 26%, var(--primary));  /* due 2+ days ago */
 }
@@ -970,6 +972,59 @@ body:not(.docket-show-more) .docket-root .dk-more { display: none; }
 .dk-day-count { font-weight: 400; color: var(--on-primary-70); }
 .dk-day > .dk-more { flex: 0 0 var(--size-tool); height: var(--size-card); }
 .dk-day-body { padding: 0 0 var(--space-18) var(--space-18); }
+
+
+/* ---------- bands: Planner days, lists and archive groups, each on its own ground ---------- */
+/* Ink mixed into the paper (`--dk-tone`), deepest first; today is the accent.
+   Graphite's on-primary-N mixes are worked out again on each band so text stays readable;
+   names on bands use more ink than on the plain ground (88% instead of 70%). */
+.dk-band {
+  --primary: color-mix(in srgb, var(--dk-ink) var(--dk-tone, 10%), var(--dk-paper));
+  --on-primary: var(--dk-ink);
+  --on-primary-5: color-mix(in srgb, var(--on-primary) 5%, var(--primary));
+  --on-primary-10: color-mix(in srgb, var(--on-primary) 10%, var(--primary));
+  --on-primary-20: color-mix(in srgb, var(--on-primary) 20%, var(--primary));
+  --on-primary-30: color-mix(in srgb, var(--on-primary) 30%, var(--primary));
+  --on-primary-40: color-mix(in srgb, var(--on-primary) 40%, var(--primary));
+  --on-primary-50: color-mix(in srgb, var(--on-primary) 50%, var(--primary));
+  --on-primary-60: color-mix(in srgb, var(--on-primary) 78%, var(--primary));
+  --on-primary-70: color-mix(in srgb, var(--on-primary) 88%, var(--primary));
+  --on-primary-80: color-mix(in srgb, var(--on-primary) 80%, var(--primary));
+  --on-primary-90: color-mix(in srgb, var(--on-primary) 90%, var(--primary));
+  margin-inline: calc(var(--space-24) * -1);
+  padding: var(--space-18) var(--space-24) var(--space-14);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.dk-band.is-accent {
+  --primary: var(--accent);
+  --on-primary: var(--dk-ink);     /* light side: the theme's dark ink */
+}
+body.theme-dark .dk-band.is-accent { --on-primary: var(--dk-paper); }  /* dark side: the paper, which is the dark one */
+.dk-band.is-first { margin-top: var(--space-32); }
+.dk-band-head { display: flex; align-items: center; justify-content: space-between; min-height: var(--dk-row); margin-bottom: var(--space-4); }
+.dk-band-head .dk-section-label { margin-bottom: 0; color: var(--on-primary-70); }
+.dk-band > .dk-section { margin-top: 0; margin-bottom: var(--space-14); }
+.dk-band > .dk-section.is-hidden { display: none; }
+.dk-empty { min-height: var(--dk-row); display: flex; align-items: center; font-size: var(--text-small); letter-spacing: var(--track-label); color: var(--on-primary-60); }
+.dk-bands { margin-top: 0; }
+/* late rows keep the theme's paper and ink, whatever band they sit on */
+.dk-swipe.is-late-1,
+.dk-swipe.is-late-2 {
+  --primary: var(--dk-paper);
+  --on-primary: var(--dk-ink);
+  --on-primary-5: color-mix(in srgb, var(--on-primary) 5%, var(--primary));
+  --on-primary-10: color-mix(in srgb, var(--on-primary) 10%, var(--primary));
+  --on-primary-20: color-mix(in srgb, var(--on-primary) 20%, var(--primary));
+  --on-primary-30: color-mix(in srgb, var(--on-primary) 30%, var(--primary));
+  --on-primary-40: color-mix(in srgb, var(--on-primary) 40%, var(--primary));
+  --on-primary-50: color-mix(in srgb, var(--on-primary) 50%, var(--primary));
+  --on-primary-60: color-mix(in srgb, var(--on-primary) 60%, var(--primary));
+  --on-primary-70: color-mix(in srgb, var(--on-primary) 70%, var(--primary));
+  --on-primary-80: color-mix(in srgb, var(--on-primary) 80%, var(--primary));
+  --on-primary-90: color-mix(in srgb, var(--on-primary) 90%, var(--primary));
+  color: var(--on-primary);
+}
 
 /* ---------- top bar (Graphite g-top): round buttons with a ground ---------- */
 .dk-topbar {

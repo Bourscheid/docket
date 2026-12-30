@@ -419,6 +419,31 @@ const ui = {
   },
 
   /** Section: muted label above a list. Returns { el, list }. */
+  /**
+   * A full-width band with its own ground: `tone` is how much ink goes into the paper (0–100),
+   * or 'accent' for today.
+   */
+  band(parent, { label, tone, onMenu }) {
+    const el = parent.createDiv({ cls: 'dk-band' });
+    if (tone === 'accent') el.addClass('is-accent');
+    else el.style.setProperty('--dk-tone', `${tone}%`);
+    const head = el.createDiv({ cls: 'dk-band-head' });
+    head.createDiv({ cls: 'dk-section-label', text: label });
+    if (onMenu) {
+      const more = gIcon(head.createDiv({ cls: 'dk-more' }), 'more');
+      more.setAttr('role', 'button');
+      more.setAttr('aria-label', 'List actions');
+      more.addEventListener('click', (e) => { e.stopPropagation(); onMenu(e); });
+    }
+    const list = el.createDiv({ cls: 'dk-list' });
+    return { el, list };
+  },
+
+  /** Ink share for band i of n: deepest first (28%), fading toward the paper (5%). */
+  tone(i, n) {
+    return n <= 1 ? 28 : Math.round(28 - (23 * i) / (n - 1));
+  },
+
   section(parent, label) {
     const el = parent.createDiv({ cls: 'dk-section' });
     if (label) el.createDiv({ cls: 'dk-section-label', text: label });
@@ -721,34 +746,24 @@ class DocketView extends ItemView {
     const s = this.slots;
     ui.header(el, { title: up(fmt(today, 'dddd')), sub: up(fmt(today, 'D MMMM')) });
 
-    s.pending = ui.section(el, 'PENDING');
-    s.today = ui.section(el, 'TODAY');
-    ui.addRow(s.today.el, {
+    // Today is one accent band: late tasks first, then today's.
+    const todayBand = ui.band(el, { label: 'TODAY', tone: 'accent' });
+    todayBand.el.addClass('is-first');
+    s.pending = ui.section(todayBand.el, 'PENDING');
+    todayBand.el.insertBefore(s.pending.el, todayBand.el.firstChild);
+    s.today = { el: todayBand.el, list: todayBand.list };
+    ui.addRow(todayBand.el, {
       onSubmit: (v) => this.plugin.createTask(this.plugin.settings.rootFolder, v, today, true),
     });
 
-    const days = el.createDiv({ cls: 'dk-days' });
     const n = Math.max(0, Math.min(13, Number(this.plugin.settings.daysAhead) || 0));
     for (let i = 1; i <= n; i++) {
       const day = addDays(today, i);
-      const open = this.expanded.has(day);
-      const r = ui.dayRow(days, {
-        label: `${up(fmt(day, 'ddd'))} ${fmt(day, 'DD.MM')}`,
-        open,
-        onToggle: () => {
-          if (this.expanded.has(day)) this.expanded.delete(day); else this.expanded.add(day);
-          this.render();
-        },
+      const b = ui.band(el, { label: `${up(fmt(day, 'ddd'))} ${fmt(day, 'DD.MM')}`, tone: ui.tone(i - 1, n) });
+      ui.addRow(b.el, {
+        onSubmit: (v) => this.plugin.createTask(this.plugin.settings.rootFolder, v, day, true),
       });
-      const slot = { day, count: r.count, list: null };
-      if (open) {
-        const body = days.createDiv({ cls: 'dk-day-body' });
-        slot.list = body.createDiv({ cls: 'dk-list' });
-        ui.addRow(body, {
-          onSubmit: (v) => this.plugin.createTask(this.plugin.settings.rootFolder, v, day, true),
-        });
-      }
-      s.days.push(slot);
+      s.days.push({ day, list: b.list });
     }
   }
 
@@ -769,36 +784,23 @@ class DocketView extends ItemView {
     ui.header(el, { title: 'LISTS' });
     plugin.seedLists(); // first visit creates Books and Movies
     s.lists = [];
-    const groups = el.createDiv({ cls: 'dk-days' });
     const folders = plugin.listFolders();
     s.listNames = folders.map((f) => f.name).join('\n');
-    for (const folder of folders) {
-      const open = this.openLists.has(folder.path);
-      const r = ui.dayRow(groups, {
-        label: up(folder.name),
-        open,
-        onToggle: () => {
-          if (this.openLists.has(folder.path)) this.openLists.delete(folder.path); else this.openLists.add(folder.path);
-          this.render();
-        },
-        onMenu: (evt) => this.showListMenu(evt, folder),
-      });
-      const slot = { folder, count: r.count, list: null };
-      if (open) {
-        const body = groups.createDiv({ cls: 'dk-day-body' });
-        slot.list = body.createDiv({ cls: 'dk-list' });
-        ui.addRow(body, { onSubmit: (v) => plugin.createTask(folder.path, v, null, true) });
-      }
-      s.lists.push(slot);
-    }
-    ui.addRow(groups, { glyph: '+', label: 'New list', onSubmit: (v) => plugin.createList(v) });
+    folders.forEach((folder, i) => {
+      const b = ui.band(el, { label: up(folder.name), tone: ui.tone(i, folders.length), onMenu: (evt) => this.showListMenu(evt, folder) });
+      if (i === 0) b.el.addClass('is-first');
+      ui.addRow(b.el, { onSubmit: (v) => plugin.createTask(folder.path, v, null, true) });
+      s.lists.push({ folder, list: b.list });
+    });
+    const after = el.createDiv({ cls: 'dk-section' });
+    ui.addRow(after, { glyph: '+', label: 'New list', onSubmit: (v) => plugin.createList(v) });
   }
 
   /** Archive: every finished task, grouped by where it came from (Inbox, Schedule, each list). */
   renderArchive() {
     const el = this.scrollEl;
     ui.header(el, { title: 'ARCHIVE' });
-    this.slots.archive = el.createDiv({ cls: 'dk-days' });
+    this.slots.archive = el.createDiv({ cls: 'dk-bands' });
   }
 
   fillArchive(box) {
@@ -812,27 +814,20 @@ class DocketView extends ItemView {
       groups.get(g).push(n);
     }
     const lists = [...groups.keys()].slice(2).sort((a, b) => a.localeCompare(b));
-    for (const name of ['Inbox', 'Schedule', ...lists]) {
+    const names = ['Inbox', 'Schedule', ...lists];
+    names.forEach((name, i) => {
       const items = groups.get(name).sort((a, b) => (b.archived || '').localeCompare(a.archived || '') || byCreation(a, b));
-      const open = !this.closedArchive.has(name);
-      const r = ui.dayRow(box, {
-        label: up(name),
-        open,
-        onToggle: () => {
-          if (this.closedArchive.has(name)) this.closedArchive.delete(name); else this.closedArchive.add(name);
-          this.fillArchive(box);
-        },
-      });
-      r.count.setText(items.length ? String(items.length) : '');
-      if (!open || !items.length) continue;
-      const list = box.createDiv({ cls: 'dk-day-body' }).createDiv({ cls: 'dk-list' });
+      const b = ui.band(box, { label: up(name), tone: ui.tone(i, names.length) });
+      if (i === 0) b.el.addClass('is-first');
+      const list = b.list;
+      if (!items.length) list.createDiv({ cls: 'dk-empty', text: 'NOTHING HERE' });
       for (const node of items) {
         const parts = [];
         if (node.date) parts.push(fmt(node.date, 'DD.MM'));
         if (node.archived) parts.push(`${node.cancelled ? 'DROPPED' : 'DONE'} ${fmt(node.archived, 'DD.MM')}`);
         this.renderNode(list, node, 0, null, parts.join(' · '));
       }
-    }
+    });
   }
 
   showListMenu(evt, folder) {
@@ -868,9 +863,7 @@ class DocketView extends ItemView {
         const items = l.folder.children ? collect(this.app, l.folder, true) : [];
         attachArchived(items, archived, l.folder.path, today);
         items.sort(byCreation); // oldest first, like the inbox
-        const open = items.filter((n) => !n.done && !n.cancelled).length;
-        l.count.setText(open ? String(open) : '');
-        if (l.list) this.fill(l.list, items, null, null, null, null, true);
+        this.fill(l.list, items, null, null, null, null, true);
       }
       return;
     }
@@ -885,8 +878,7 @@ class DocketView extends ItemView {
 
     for (const d of s.days) {
       const items = selectForDate(tree, d.day);
-      d.count.setText(items.length ? String(items.length) : '');
-      if (d.list) this.fill(d.list, items, d.day, null, null, ghostsFor(d.day));
+      this.fill(d.list, items, d.day, null, null, ghostsFor(d.day));
     }
   }
 
