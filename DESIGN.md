@@ -109,4 +109,6 @@ Chrome is uppercase; task names keep the case they were typed in.
 
 **Toolbar**: icons for Inbox (`inbox`) · Planner (`calendar-days`) · Lists (`list`). "Show Obsidian interface" lives in Docket's settings.
 
+Focus mode covers the screen: the Docket leaf (and a task note opened from it) is fixed to the full viewport at z-index 45, above Obsidian's own chrome in any layout (including the floating navigation of Obsidian 1.11+) and below its modals and menus.
+
 Rules: anything visible is built from components; components read only semantic tokens; new values become tokens first; no dividers, borders or ornaments.

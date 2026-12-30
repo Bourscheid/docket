@@ -459,6 +459,23 @@ body.docket-focus .docket-note-leaf > .view-header { display: none !important; }
 /* =====================================================================
    FOCUS MODE: hide Obsidian's own interface while Docket is active
    ===================================================================== */
+/* Full-screen cover: whatever Obsidian draws around a view (floating navigation,
+   sidebar buttons, the new-note button, reserved header space), Docket sits on top
+   of it. Stays under Obsidian's modals (50) and menus (65) so ··· and settings work. */
+body.docket-focus .workspace-leaf-content[data-type="docket-app"],
+body.docket-focus.docket-editing .workspace-leaf-content.docket-note-leaf {
+  position: fixed !important;
+  inset: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  z-index: 45 !important;
+  transform: none !important;
+}
+body.docket-focus .workspace-leaf-content[data-type="docket-app"] { background: var(--dk-bg, var(--background-primary)); }
+body.docket-focus.docket-editing .workspace-leaf-content.docket-note-leaf { background: var(--background-primary); }
+body.docket-focus.docket-editing .mobile-toolbar { position: relative; z-index: 46 !important; }
+
+
 body.docket-focus .mobile-navbar,
 body.docket-focus:not(.docket-editing) .mobile-toolbar,
 body.docket-focus .workspace-ribbon,
