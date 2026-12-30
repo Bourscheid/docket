@@ -785,6 +785,23 @@ class DocketSettingTab extends PluginSettingTab {
       .addToggle((tg) => tg
         .setValue(!!this.plugin.settings.showObsidian)
         .onChange((v) => this.plugin.setShowObsidian(v)));
+    // Obsidian 1.16+ on phones draws its navigation natively, which no plugin can hide.
+    // Turning off its Native interface brings back web navigation that Docket can cover.
+    const nativeKey = this.plugin.nativeInterfaceKey();
+    const native = new Setting(containerEl)
+      .setName('Obsidian native interface')
+      .setDesc(nativeKey
+        ? 'Obsidian’s native buttons stay on top of Docket. Turn this off for a fully clean full screen (restart Obsidian after changing it).'
+        : 'Obsidian’s native buttons stay on top of Docket. Turn off Native interface in Obsidian’s Interface settings for a fully clean full screen.');
+    if (nativeKey) {
+      native.addToggle((tg) => tg
+        .setValue(!!this.app.vault.getConfig(nativeKey))
+        .onChange((v) => {
+          this.app.vault.setConfig(nativeKey, v);
+          new Notice('Restart Obsidian to apply the interface change.');
+        }));
+    }
+    native.addButton((b) => b.setButtonText('Open Interface settings').onClick(() => this.plugin.openObsidianInterfaceSettings()));
     new Setting(containerEl)
       .setName('Copy interface debug info')
       .setDesc('If parts of Obsidian still show over Docket, copy this and send it to whoever helps you.')
@@ -1048,6 +1065,23 @@ class DocketPlugin extends Plugin {
       await this.openApp('week');
     }
     this.updateFocus();
+  }
+
+  /** Name of Obsidian's (undocumented) native-interface setting, if this version has one. */
+  nativeInterfaceKey() {
+    const cfg = (this.app.vault && this.app.vault.config) || {};
+    return Object.keys(cfg).find((k) => /native/i.test(k) && /interface|ui|chrome/i.test(k) && typeof cfg[k] === 'boolean') || null;
+  }
+
+  /** Opens Obsidian's own Interface settings page (falls back to Appearance). */
+  openObsidianInterfaceSettings() {
+    const s = this.app.setting;
+    if (!s || !s.openTabById) { new Notice('Open Settings → Interface in Obsidian.'); return; }
+    if (s.open) s.open();
+    const tabs = s.settingTabs || [];
+    const tab = tabs.find((x) => x.id === 'interface' || /^interface$/i.test(x.name || ''))
+      || tabs.find((x) => x.id === 'appearance');
+    s.openTabById(tab ? tab.id : 'appearance');
   }
 
   async setShowObsidian(show) {
