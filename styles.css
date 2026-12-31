@@ -1009,7 +1009,7 @@ body:not(.docket-show-more) .docket-root .dk-more { display: none; }
   color: var(--on-primary);
 }
 .dk-band.is-accent {
-  --primary: var(--accent);
+  --primary: var(--cat-1);         /* today: the theme's first category colour */
   --on-primary: var(--dk-ink);     /* light side: the theme's dark ink */
 }
 body.theme-dark .dk-band.is-accent { --on-primary: var(--dk-paper); }
@@ -1031,12 +1031,12 @@ body.theme-dark .dk-band:not(.is-accent) {
 .dk-band > .dk-section.is-hidden { display: none; }
 .dk-empty { min-height: var(--dk-row); display: flex; align-items: center; font-size: var(--text-small); letter-spacing: var(--track-label); color: var(--on-primary-60); }
 .dk-bands { margin-top: 0; }
-/* Late rows on the accent band: amber (yesterday) or red (older) merged into the accent and lifted
+/* Late rows on today's band: amber (yesterday) or red (older) merged into category 1 and lifted
    a quarter toward the light colour, so the band's dark ink stays readable (≥4.5:1 in every theme). */
 .dk-band.is-accent {
   --dk-light: var(--dk-paper);
-  --dk-late-1: color-mix(in srgb, var(--dk-light) 25%, color-mix(in srgb, var(--shared-amber) 30%, var(--accent)));
-  --dk-late-2: color-mix(in srgb, var(--dk-light) 25%, color-mix(in srgb, var(--shared-red) 30%, var(--accent)));
+  --dk-late-1: color-mix(in srgb, var(--dk-light) 25%, color-mix(in srgb, var(--shared-amber) 30%, var(--cat-1)));
+  --dk-late-2: color-mix(in srgb, var(--dk-light) 25%, color-mix(in srgb, var(--shared-red) 30%, var(--cat-1)));
 }
 body.theme-dark .dk-band.is-accent { --dk-light: var(--dk-ink); }
 /* late rows elsewhere keep the theme's paper and ink */
