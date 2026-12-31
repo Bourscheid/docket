@@ -1468,6 +1468,24 @@ body.docket-focus.docket-editing .workspace-leaf-content.docket-note-leaf {
   background: var(--background-primary);
 }
 body.docket-focus.docket-editing .mobile-toolbar { position: relative; z-index: 46 !important; }
+/* A note opened from Docket starts right under the top: Obsidian's reserved header room and the
+   editor's top margins are trimmed. With the native interface, room is left for its back arrow only. */
+body.docket-focus.docket-editing .workspace-leaf-content.docket-note-leaf {
+  padding-top: 0 !important;
+  --file-margins: var(--size-4-2, 8px) var(--size-4-6, 24px) var(--size-4-8, 32px);
+}
+body.docket-focus.docket-editing .docket-note-leaf > .view-content {
+  padding-top: 0 !important;
+  margin-top: 0 !important;
+}
+body.docket-focus.docket-editing.has-native-chrome .docket-note-leaf > .view-content {
+  padding-top: calc(env(safe-area-inset-top) + 52px) !important;   /* the native back arrow's row */
+}
+body.docket-focus.docket-editing .docket-note-leaf :is(.cm-scroller, .markdown-preview-view, .markdown-reading-view) { padding-top: 0 !important; }
+body.docket-focus.docket-editing .docket-note-leaf :is(.cm-sizer, .markdown-preview-sizer) { padding-top: var(--size-4-2, 8px) !important; margin-top: 0 !important; }
+body.docket-focus.docket-editing .docket-note-leaf .inline-title { margin-top: 0 !important; padding-top: 0 !important; }
+body.docket-focus.docket-editing .docket-note-leaf .cm-contentContainer, 
+body.docket-focus.docket-editing .docket-note-leaf .metadata-container { margin-top: 0; }
 body.docket-focus .mobile-navbar,
 body.docket-focus .sidebar-toggle-button,
 body.docket-focus:not(.docket-editing) .mobile-toolbar,
