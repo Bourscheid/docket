@@ -36,7 +36,9 @@ const STRAY_CLASS = 'docket-stray';
 const MORE_CLASS = 'docket-show-more'; // ··· menus show only when Obsidian's own interface is visible
 /* Never hidden by focus mode: Obsidian's menus, dialogs, notices, tooltips and keyboard toolbar. */
 const STRAY_KEEP = '.modal-container, .menu, .notice-container, .tooltip, .suggestion-container, .prompt, .mobile-toolbar, .docket-overlay';
-const DEFAULT_SETTINGS = { rootFolder: 'Planner', daysAhead: 6, theme: 'graphite', listsSeeded: false, showObsidian: false };
+const DEFAULT_SETTINGS = { rootFolder: 'Planner', daysAhead: 6, theme: 'graphite', listsSeeded: false, showObsidian: false, agentAccess: 'edit', agentReview: false };
+const AGENT_DIR = '.docket';           // state.json, log.md, queue.md (hidden from Obsidian's file list)
+const AGENTS_FILE = 'AGENTS.md';       // the contract for agents, in the planner folder
 
 /* Graphite icons (24px grid, 1.8px line, round ends). `inbox` is drawn the same way: Graphite has none. */
 const GICONS = {
@@ -50,6 +52,7 @@ const GICONS = {
  "inbox": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 13.5 6.6 6.3A2 2 0 0 1 8.5 5h7a2 2 0 0 1 1.9 1.3L20 13.5\"/><path d=\"M4 13.5V17a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3.5h-4.5l-1.2 2h-4.6l-1.2-2Z\"/></svg>"
 };
 Object.assign(GICONS, {
+ "check": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7"/></svg>',
  "archive": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="4.5" rx="1"/><path d="M5 9v9a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V9M10 13h4"/></svg>',
  "next": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 6v12l9-6zM18 6v12\"/></svg>",
  "hash": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4 8 20M16 4l-2 16M5 9h15M4 15h15"/></svg>',
@@ -226,6 +229,140 @@ function tagsOf(app, file) {
   return [...seen.entries()].map(([key, label]) => ({ key, label }));
 }
 
+/** The contract agents read: AGENTS.md in the planner folder. */
+function agentsDoc(settings, version) {
+  const root = settings.rootFolder;
+  const access = { add: 'add tasks only', edit: 'add and change tasks, never delete', full: 'everything, including delete' }[settings.agentAccess] || settings.agentAccess;
+  return `# Docket — notes for agents
+
+This folder (\`${root}/\`) is a planner run by **Docket**, an Obsidian plugin (version ${version}). Every task is one Markdown note. Docket writes this file; changes to it are overwritten when Docket updates.
+
+**Prefer Docket's actions over editing files by hand** (see *Changing things*). They keep the rules below for you.
+
+## Where things are
+
+| Path | What |
+|---|---|
+| \`${root}/<Task>.md\` | A task in the **Inbox** (no \`date\`) or on the **Planner** (with a \`date\`). |
+| \`${root}/<Task>/<Task>.md\` | A task **with sub-tasks**: a folder named like the task, holding the task's own note and its sub-tasks (each a note, or a folder again). |
+| \`${root}/Lists/<List>/\` | A **list** (Books, Movies…). Its tasks are notes inside; dates are optional. |
+| \`${root}/Archive/\` | **Finished** tasks (done, won't do), one flat folder. |
+| \`${root}/.docket/state.json\` | A **snapshot of every task** (read this instead of walking the notes). |
+| \`${root}/.docket/queue.md\` | The **queue**: write actions here and Docket runs them. |
+| \`${root}/.docket/log.md\` | The **activity log** of actions, newest at the bottom. |
+
+A task's **name is its file name** (no \`.md\`). File names can't contain \`# \\ / : * ? " < > | ^ [ ]\`.
+
+## Frontmatter
+
+\`\`\`yaml
+id: k3f9a2xq        # stable id, set by Docket; use it to refer to a task
+date: 2027-01-02    # day it's planned for (YYYY-MM-DD); empty = Inbox / undated
+time: "09:30"       # optional; makes it an event (○)
+done: false         # true once done
+cancelled: true     # won't do (only present when true)
+tags: [errands]     # tags; #words in the note text count too
+migrated: [2026-12-30]  # days it was moved away from (kept by Docket)
+archived: 2026-12-31    # day it went to the Archive (set by Docket)
+archivedFrom: ${root}   # folder it came from, used to restore it
+source: agent       # set on tasks an agent made
+review: true        # an agent's task waiting for the person to accept it
+\`\`\`
+
+## Rules
+
+- **Finishing a task moves it.** Done or won't-do tasks go to \`Archive/\` with \`archived\` and \`archivedFrom\`. On the Planner they stay visible on their day; in the Inbox and lists, for the rest of that day.
+- **Sub-tasks**: to give a task sub-tasks it becomes a folder (\`X.md\` → \`X/X.md\`). Never put a sub-task next to a task that is still a plain file.
+- **Dates** are local days, \`YYYY-MM-DD\`. A past \`date\` on an open task makes it late (shown under *Pending*).
+- **Tags** in a name are taken out of the file name and stored in \`tags\`.
+- Don't edit \`id\`, \`migrated\`, \`archived\` or \`archivedFrom\` yourself.
+
+## Changing things
+
+Agents may: **${access}** (the person sets this in Docket's settings).${settings.agentReview ? ' Tasks agents add are marked `review: true` until the person accepts them.' : ''}
+
+### 1. The queue (recommended for agents with file access)
+
+Append lines to \`${root}/.docket/queue.md\`, one action per line. Docket picks them up within seconds on the device that runs agent jobs, removes them, and records each result in \`log.md\` (✓ or ✗ with the reason).
+
+\`\`\`
+add: Call the dentist #health | date: tomorrow
+add: Dune | list: Books
+add: Book flights | parent: k3f9a2xq | date: 2027-01-10 | notes: Window seat
+complete: k3f9a2xq
+cancel: Old idea
+schedule: k3f9a2xq | date: friday
+schedule: k3f9a2xq | date: none
+migrate: k3f9a2xq
+move: Dune | to: Movies
+move: k3f9a2xq | to: inbox
+move: k3f9a2xq | to: 2027-01-05
+move: k3f9a2xq | to: task:p8d2m1zz
+rename: k3f9a2xq | to: Call the dentist about the crown
+restore: k3f9a2xq
+accept: k3f9a2xq
+delete: k3f9a2xq
+\`\`\`
+
+A task is named by its **id** (best) or its **exact name** when only one task has it.
+Days can be \`today\`, \`tomorrow\`, \`+3\`, a weekday (\`friday\`, the next one), \`YYYY-MM-DD\`, or \`none\`.
+
+### 2. The link
+
+The same actions as an Obsidian URL, for Shortcuts and automations:
+
+\`\`\`
+obsidian://docket?action=add&name=Call%20mum&date=tomorrow&source=agent
+obsidian://docket?action=complete&id=k3f9a2xq&source=agent
+obsidian://docket?add=Buy%20milk%20%23errands
+obsidian://docket?mode=inbox
+\`\`\`
+
+Add \`source=agent\` when an agent sends it, \`show=no\` to stay where you are.
+
+### 3. Editing notes directly
+
+If you must, keep the rules above: new tasks need \`date\`, \`done: false\` and preferably no \`id\` (Docket adds one). Never move a note into or out of \`Archive/\` by hand; use \`complete\`, \`cancel\` and \`restore\`.
+
+## Reading
+
+- \`${root}/.docket/state.json\` has every task: \`id, name, path, status, archived, date, time, list, tags, parent, hasNotes, source, review, created\`, plus \`lists\` and \`tags\`. It's rewritten a few seconds after any change. Check \`generated\`.
+- \`log.md\` shows what happened, by whom (\`user\`, \`link\`, \`agent\`, \`docket\`).
+
+## Good jobs for an agent
+
+- **Daily plan**: late tasks (open, \`date\` before today) → \`migrate\` or \`schedule\`; pick today's top three.
+- **Inbox triage**: undated Inbox tasks → \`move\` to a list or \`schedule\` by their tags.
+- **Break down**: a task's note text → \`add … | parent: <id>\` sub-tasks.
+- **Weekly review**: summarise \`Archive/\` tasks with \`archived\` in the last 7 days.
+`;
+}
+
+/** Short, stable task id: 8 characters of base-36. */
+function newId() {
+  const a = new Uint8Array(6);
+  (window.crypto || {}).getRandomValues ? window.crypto.getRandomValues(a) : a.forEach((_, i) => { a[i] = Math.random() * 256; });
+  return [...a].map((b) => b.toString(36).padStart(2, '0')).join('').slice(0, 8);
+}
+
+/** "today", "tomorrow", "+3", "monday", "2027-01-02" → YYYY-MM-DD; "none"/"" → null; unknown → undefined. */
+function parseDay(v) {
+  if (v == null) return undefined;
+  const s = String(v).trim().toLowerCase();
+  if (!s || s === 'none' || s === 'inbox' || s === 'null') return null;
+  const today = todayStr();
+  if (s === 'today') return today;
+  if (s === 'tomorrow') return addDays(today, 1);
+  if (s === 'yesterday') return addDays(today, -1);
+  if (/^[+-]\d+$/.test(s)) return addDays(today, Number(s));
+  const iso = normDate(s);
+  if (iso) return iso;
+  const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const i = days.findIndex((d) => d.startsWith(s) && s.length >= 3);
+  if (i >= 0) { const now = new Date(`${today}T12:00:00`).getDay(); return addDays(today, ((i - now + 7) % 7) || 7); }
+  return undefined;
+}
+
 function sanitizeName(name) {
   return String(name || '')
     .replace(/[\\/:*?"<>|#^[\]]/g, ' ')
@@ -240,6 +377,7 @@ function collect(app, folder, isRoot, skipPath) {
     if (skipPath && child.path === skipPath) continue; // the archive is read separately
     if (child instanceof TFile) {
       if (child.extension !== 'md') continue;
+      if (child.name === AGENTS_FILE) continue;                // the agents' contract, not a task
       if (!isRoot && child.basename === folder.name) continue; // the folder's own note
       out.push(makeNode(app, child, null, []));
     } else if (child instanceof TFolder) {
@@ -270,6 +408,9 @@ function makeNode(app, file, folder, children) {
     from: typeof fm.archivedFrom === 'string' ? fm.archivedFrom : null, // folder it came from
     created: (file.stat && file.stat.ctime) || 0,
     tags: tagsOf(app, file),
+    id: fm.id != null ? String(fm.id) : null,             // stable id (survives renames and moves)
+    source: typeof fm.source === 'string' ? fm.source : null, // "agent" when an agent made it
+    review: isDone(fm.review),                              // waiting for you to accept it
     // Anything in the note besides its frontmatter counts as notes.
     hasNotes: !!(cache && cache.sections && cache.sections.some((s) => s.type !== 'yaml')),
   };
@@ -1606,7 +1747,8 @@ class DocketView extends ItemView {
   renderNode(list, node, depth, ctxDay, meta, age) {
     const plugin = this.plugin;
     (this.nodeByPath = this.nodeByPath || new Map()).set(node.file.path, node);
-    const ownMeta = meta || (node.date && node.date !== ctxDay ? fmt(node.date, 'DD.MM') : '');
+    let ownMeta = meta || (node.date && node.date !== ctxDay ? fmt(node.date, 'DD.MM') : '');
+    if (node.review) ownMeta = ['FROM AGENT · REVIEW', ownMeta].filter(Boolean).join(' · ');
     ui.task(list, node, {
       depth,
       meta: ownMeta,
@@ -1637,6 +1779,7 @@ class DocketView extends ItemView {
       };
     }
     const start = [];
+    if (node.review) start.push({ icon: 'check', label: 'Accept', run: () => plugin.perform({ action: 'accept', id: node.id || node.name }, 'user') });
     if (!node.date) {
       start.push({ icon: 'calendar', label: 'Schedule', run: () => new DateModal(this.app, node.name, null, (v) => plugin.setDate(node.file, v)).open() });
     }
@@ -1708,6 +1851,29 @@ class DocketSettingTab extends PluginSettingTab {
       .setName('Update Docket')
       .setDesc(`Installed: ${this.plugin.manifest.version}. Gets the newest release from GitHub and reloads Docket.`)
       .addButton((b) => b.setButtonText('Update').setCta().onClick(() => this.plugin.updateDocket()));
+    containerEl.createEl('h3', { text: 'Agents' });
+    new Setting(containerEl)
+      .setName('Run agent jobs on this device')
+      .setDesc('Reads the queue, keeps state.json and the log up to date, writes AGENTS.md and gives tasks ids. Turn it on for one device only (usually your Mac). Saved per device.')
+      .addToggle((tg) => tg.setValue(this.plugin.isAgentDevice()).onChange((v) => this.plugin.setAgentDevice(v)));
+    new Setting(containerEl)
+      .setName('What agents may do')
+      .setDesc('Applies to the queue and to links sent with source=agent.')
+      .addDropdown((d) => d
+        .addOption('add', 'Add tasks only')
+        .addOption('edit', 'Add and change, never delete')
+        .addOption('full', 'Everything, including delete')
+        .setValue(this.plugin.settings.agentAccess)
+        .onChange(async (v) => { this.plugin.settings.agentAccess = v; await this.plugin.saveSettings(); this.plugin.writeAgentsFile(true); }));
+    new Setting(containerEl)
+      .setName('Review tasks agents add')
+      .setDesc('They show “FROM AGENT · REVIEW” until you accept them (swipe right).')
+      .addToggle((tg) => tg.setValue(!!this.plugin.settings.agentReview).onChange(async (v) => { this.plugin.settings.agentReview = v; await this.plugin.saveSettings(); this.plugin.writeAgentsFile(true); }));
+    new Setting(containerEl)
+      .setName('AGENTS.md')
+      .setDesc(`${this.plugin.settings.rootFolder}/AGENTS.md tells agents how Docket works; queue, snapshot and log are in ${this.plugin.settings.rootFolder}/.docket/.`)
+      .addButton((b) => b.setButtonText('Write it now').onClick(async () => { await this.plugin.writeAgentsFile(true); await this.plugin.writeSnapshot(); new Notice('Docket: AGENTS.md and state.json written.'); }));
+    containerEl.createEl('h3', { text: 'Docket' });
     new Setting(containerEl)
       .setName('Archive')
       .setDesc('Finished, dropped and deleted tasks, grouped by Inbox, Schedule and each list.')
@@ -1791,15 +1957,27 @@ class DocketPlugin extends Plugin {
 
     this.addSettingTab(new DocketSettingTab(this.app, this));
 
-    // Launch link for Home Screen shortcuts: obsidian://docket  or  obsidian://docket?mode=capture
+    // Launch link: obsidian://docket  or  obsidian://docket?mode=capture
+    // Actions: obsidian://docket?action=add&name=Call%20mum&date=tomorrow  (see AGENTS.md)
+    // Shorthand: obsidian://docket?add=Buy%20milk%20%23errands
     this.registerObsidianProtocolHandler('docket', (params) => {
-      const m = params && params.mode;
-      const mode = m === 'capture' || m === 'inbox' ? 'capture' : m === 'lists' ? 'lists' : 'week';
-      const go = () => this.openApp(mode);
+      const go = async () => {
+        const p = Object.assign({}, params);
+        if (p.add && !p.action) { p.action = 'add'; p.name = p.add; }
+        const act = p.action && p.action !== 'docket' ? String(p.action) : null;
+        if (act && act !== 'open') {
+          const source = p.source === 'agent' ? 'agent' : 'link';
+          await this.perform({ ...p, action: act }, source);
+          if (p.show !== 'no') this.openApp(this.modeFor(p));
+          return;
+        }
+        this.openApp(this.modeFor(p));
+      };
       if (this.app.workspace.layoutReady) go(); else this.app.workspace.onLayoutReady(go);
     });
+    this.startAgentJobs();
 
-    const r = () => this.refreshViews(false);
+    const r = () => { this.refreshViews(false); this.scheduleSnapshot(); };
     this.registerEvent(this.app.vault.on('create', r));
     this.registerEvent(this.app.vault.on('delete', r));
     this.registerEvent(this.app.vault.on('rename', r));
@@ -2109,7 +2287,7 @@ class DocketPlugin extends Plugin {
     return base;
   }
 
-  async createTask(folderPath, rawName, date, parseTime) {
+  async createTask(folderPath, rawName, date, parseTime, extra = {}) {
     let time = null;
     if (parseTime) ({ time, name: rawName } = splitTime(rawName));
     const split = splitTags(rawName); // "Buy milk #errands" → name "Buy milk", tags [errands]
@@ -2121,8 +2299,11 @@ class DocketPlugin extends Plugin {
     const path = normalizePath(`${folder}/${base}.md`);
     try {
       const timeLine = time ? `time: "${time}"\n` : '';
-      const tagLines = split.tags.length ? `tags:\n${split.tags.map((g) => `  - ${g}`).join('\n')}\n` : '';
-      return await this.app.vault.create(path, `---\ndate:${date ? ` ${date}` : ''}\n${timeLine}${tagLines}done: false\n---\n`);
+      const allTags = [...new Set([...split.tags, ...(extra.tags || [])])];
+      const tagLines = allTags.length ? `tags:\n${allTags.map((g) => `  - ${g}`).join('\n')}\n` : '';
+      const extraLines = `${extra.source ? `source: ${extra.source}\n` : ''}${extra.review ? 'review: true\n' : ''}`;
+      const body = extra.notes ? `${String(extra.notes).trim()}\n` : '';
+      return await this.app.vault.create(path, `---\nid: ${newId()}\ndate:${date ? ` ${date}` : ''}\n${timeLine}${tagLines}${extraLines}done: false\n---\n${body}`);
     } catch (e) {
       new Notice(`Couldn't create “${base}”: ${e.message}`);
       return null;
@@ -2147,6 +2328,291 @@ class DocketPlugin extends Plugin {
   async addSubtask(node, rawName) {
     const folderPath = await this.taskFolder(node);
     if (folderPath) await this.createTask(folderPath, rawName, null);
+  }
+
+  modeFor(p) {
+    const m = p && p.mode;
+    return m === 'capture' || m === 'inbox' ? 'capture' : m === 'lists' ? 'lists' : m === 'tags' ? 'tags' : m === 'archive' ? 'archive' : 'week';
+  }
+
+  /* ----- agents: one action engine behind the link, the queue file and Docket's own UI ----- */
+
+  agentDir() { return normalizePath(`${this.settings.rootFolder}/${AGENT_DIR}`); }
+
+  /** This device runs agent jobs (queue, snapshot, log, AGENTS.md, ids)? Stored per device, not synced. */
+  isAgentDevice() {
+    const v = this.app.loadLocalStorage ? this.app.loadLocalStorage('docket-agent-device') : window.localStorage.getItem('docket-agent-device');
+    if (v === 'on' || v === true || v === 'true') return true;
+    if (v === 'off' || v === false || v === 'false') return false;
+    return !obsidian.Platform || !obsidian.Platform.isMobile; // default: desktops yes, phones no
+  }
+  setAgentDevice(on) {
+    const v = on ? 'on' : 'off';
+    if (this.app.saveLocalStorage) this.app.saveLocalStorage('docket-agent-device', v); else window.localStorage.setItem('docket-agent-device', v);
+    if (on) this.startAgentJobs();
+  }
+
+  async ensureAgentDir() {
+    const a = this.app.vault.adapter;
+    const dir = this.agentDir();
+    if (!(await a.exists(dir))) await a.mkdir(dir);
+    return dir;
+  }
+
+  /** Appends one line to .docket/log.md: when, who, what, and whether it worked. */
+  async logAction(source, text, ok = true) {
+    if (!this.isAgentDevice() && source !== 'agent') return;
+    try {
+      const dir = await this.ensureAgentDir();
+      const path = `${dir}/log.md`;
+      const a = this.app.vault.adapter;
+      const stamp = obsidian.moment ? obsidian.moment().format('YYYY-MM-DD HH:mm') : new Date().toISOString().slice(0, 16).replace('T', ' ');
+      const line = `- ${stamp} · ${source} · ${text} ${ok ? '✓' : '✗'}\n`;
+      if (await a.exists(path)) await a.append(path, line);
+      else await a.write(path, `# Docket activity log\n\nNewest at the bottom. Written by Docket; safe to read, don't edit.\n\n${line}`);
+    } catch (_) { /* logging never blocks an action */ }
+  }
+
+  /** Finds a task by id, or by its exact name (case-insensitive) when the name is unique. */
+  findTask(ref) {
+    if (!ref) throw new Error('no task given (use id or name)');
+    const all = allTasks(this.app, this.settings.rootFolder);
+    const s = String(ref).trim();
+    const byId = all.find((e) => e.node.id === s);
+    if (byId) return byId;
+    const named = all.filter((e) => e.node.name.toLowerCase() === s.toLowerCase());
+    const open = named.filter((e) => !e.archived);
+    if (open.length === 1) return open[0];
+    if (named.length === 1) return named[0];
+    if (!named.length) throw new Error(`no task “${s}”`);
+    throw new Error(`${named.length} tasks are called “${s}”: use the id`);
+  }
+
+  listPathFor(name) {
+    const f = this.listFolders().find((x) => x.name.toLowerCase() === String(name).trim().toLowerCase());
+    if (!f) throw new Error(`no list “${name}”`);
+    return f.path;
+  }
+
+  /**
+   * Runs one action. `a` = { action, id | name, ... }. Actions:
+   * add (name, date, time, list, parent, tags, notes) · complete · cancel · restore · delete ·
+   * schedule (date) · migrate · move (to: inbox | <list> | <day> | task:<id>) · rename (to) · accept · open (mode)
+   * `source` is "agent", "link" or "user"; agents are held to the access setting.
+   */
+  async runAction(a, source = 'agent') {
+    const action = String(a.action || '').toLowerCase().trim();
+    const LEVEL = { add: 1, accept: 2, complete: 2, cancel: 2, restore: 2, schedule: 2, migrate: 2, move: 2, rename: 2, delete: 3, open: 0 };
+    if (!(action in LEVEL)) throw new Error(`unknown action “${action}”`);
+    const allowed = { add: 1, edit: 2, full: 3 }[this.settings.agentAccess] || 2;
+    if (source === 'agent' && LEVEL[action] > allowed) throw new Error(`“${action}” isn't allowed for agents (access: ${this.settings.agentAccess})`);
+    const root = normalizePath(this.settings.rootFolder);
+    const label = (e) => `“${e.node.name}”${e.node.id ? ` (${e.node.id})` : ''}`;
+
+    if (action === 'open') { await this.openApp(['capture', 'week', 'lists', 'tags', 'archive'].includes(a.mode) ? a.mode : a.mode === 'inbox' ? 'capture' : 'week'); return 'opened'; }
+
+    if (action === 'add') {
+      const name = a.name || a.text;
+      if (!name) throw new Error('add needs a name');
+      let folder = root;
+      if (a.parent) folder = await this.taskFolder(this.findTask(a.parent).node);
+      else if (a.list) folder = this.listPathFor(a.list);
+      const date = a.date != null ? parseDay(a.date) : null;
+      if (date === undefined) throw new Error(`can't read the date “${a.date}”`);
+      const time = a.time ? normTime(a.time) : null;
+      const tags = a.tags ? String(a.tags).split(/[,\s]+/).map((x) => x.replace(/^#/, '')).filter(Boolean) : [];
+      const file = await this.createTask(folder, time ? `${time} ${name}` : name, date, true, {
+        tags, notes: a.notes,
+        source: source === 'agent' ? 'agent' : null,
+        review: source === 'agent' && this.settings.agentReview,
+      });
+      if (!file) throw new Error(`couldn't add “${name}”`);
+      const fm = (this.app.metadataCache.getFileCache(file) || {}).frontmatter || {};
+      return `added “${file.basename}”${fm.id ? ` (${fm.id})` : ''}`;
+    }
+
+    const e = this.findTask(a.id || a.name || a.task);
+    const n = e.node;
+    switch (action) {
+      case 'complete': if (e.archived) return `${label(e)} was already finished`; await this.archiveTask(n, 'done'); return `completed ${label(e)}`;
+      case 'cancel': if (e.archived) return `${label(e)} was already finished`; await this.archiveTask(n, 'cancelled'); return `dropped ${label(e)}`;
+      case 'restore': if (!e.archived) return `${label(e)} is open`; await this.restoreTask(n); return `restored ${label(e)}`;
+      case 'delete': await this.deleteTask(n); return `deleted ${label(e)}`;
+      case 'accept': await this.app.fileManager.processFrontMatter(n.file, (fm) => { delete fm.review; }); return `accepted ${label(e)}`;
+      case 'schedule': {
+        const d = parseDay(a.date);
+        if (d === undefined) throw new Error(`can't read the date “${a.date}”`);
+        await this.setDate(n.file, d);
+        return d ? `scheduled ${label(e)} for ${d}` : `unscheduled ${label(e)}`;
+      }
+      case 'migrate': { const d = addDays(todayStr(), 1); await this.setDate(n.file, d); return `migrated ${label(e)} to ${d}`; }
+      case 'rename': {
+        const name = sanitizeName(a.to || a.newName || '');
+        if (!name) throw new Error('rename needs a new name (to)');
+        await this.renameTask(n, name);
+        return `renamed ${label(e)} to “${name}”`;
+      }
+      case 'move': {
+        const to = String(a.to || '').trim();
+        if (!to) throw new Error('move needs a target (to)');
+        if (/^inbox$/i.test(to)) { await this.dropOnInbox(n); return `moved ${label(e)} to the Inbox`; }
+        if (/^task:/i.test(to)) { const p = this.findTask(to.slice(5)); await this.dropOnTask(n, p.node); return `moved ${label(e)} under “${p.node.name}”`; }
+        const d = parseDay(to);
+        if (d) { await this.dropOnDay(n, d); return `moved ${label(e)} to ${d}`; }
+        await this.dropOnList(n, this.listPathFor(to));
+        return `moved ${label(e)} to ${to}`;
+      }
+    }
+    throw new Error(`unknown action “${action}”`);
+  }
+
+  /** runAction with logging and a notice for people. */
+  async perform(a, source) {
+    try {
+      const msg = await this.runAction(a, source);
+      await this.logAction(source, msg, true);
+      if (source !== 'agent') new Notice(`Docket: ${msg}`);
+      return { ok: true, msg };
+    } catch (err) {
+      await this.logAction(source, `${a.action || '?'} ${a.id || a.name || ''}: ${err.message}`, false);
+      new Notice(`Docket: ${err.message}`);
+      return { ok: false, msg: err.message };
+    }
+  }
+
+  async renameTask(node, name) {
+    const parent = (node.folder ? node.folder.parent : node.file.parent).path;
+    const base = this.uniqueBase(parent, name);
+    if (node.folder) {
+      await this.app.fileManager.renameFile(node.folder, normalizePath(`${parent}/${base}`));
+      await this.app.fileManager.renameFile(node.file, normalizePath(`${parent}/${base}/${base}.md`));
+    } else {
+      await this.app.fileManager.renameFile(node.file, normalizePath(`${parent}/${base}.md`));
+    }
+  }
+
+  /**
+   * The queue: one action per line in .docket/queue.md, e.g.
+   *   add: Call the dentist #health | date: tomorrow
+   *   complete: k3f9a2xq
+   *   move: Dune | to: Movies
+   * Lines run in order and leave the file; results go to the log.
+   */
+  parseQueueLine(line) {
+    const parts = line.split('|').map((p) => p.trim()).filter(Boolean);
+    const first = parts.shift();
+    const m = first.match(/^([a-z]+)\s*:\s*(.*)$/i);
+    if (!m) throw new Error(`can't read “${line}”`);
+    const a = { action: m[1].toLowerCase() };
+    if (m[2]) {
+      if (a.action === 'add') a.name = m[2];
+      else if (a.action === 'open') a.mode = m[2];
+      else a.id = m[2];
+    }
+    for (const p of parts) {
+      const kv = p.match(/^([a-z]+)\s*:\s*(.*)$/i);
+      if (kv) a[kv[1].toLowerCase()] = kv[2];
+    }
+    return a;
+  }
+
+  async runQueue() {
+    if (this.queueBusy || !this.isAgentDevice()) return;
+    this.queueBusy = true;
+    try {
+      const a = this.app.vault.adapter;
+      const dir = await this.ensureAgentDir();
+      const path = `${dir}/queue.md`;
+      const HEADER = '# Docket queue\n\nOne action per line; Docket runs them in order, removes them, and writes the results to log.md.\nSee ../AGENTS.md for the actions. Example: `add: Call the dentist #health | date: tomorrow`\n\n';
+      if (!(await a.exists(path))) { await a.write(path, HEADER); return; }
+      const raw = await a.read(path);
+      const lines = raw.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#') && !l.startsWith('<!--') && !/^one action per line|^see \.\.\/agents/i.test(l));
+      const todo = lines; // anything that isn't the header is an action; unreadable ones are logged ✗
+      if (!todo.length) return;
+      await a.write(path, HEADER); // take them off first, so another pass can't run them twice
+      for (const l of todo) {
+        let act;
+        try { act = this.parseQueueLine(l.replace(/^[-*]\s+/, '')); } catch (err) { await this.logAction('agent', `queue: ${err.message}`, false); continue; }
+        await this.perform(act, 'agent');
+      }
+      this.scheduleSnapshot();
+    } catch (err) {
+      console.error('Docket: queue', err);
+    } finally {
+      this.queueBusy = false;
+    }
+  }
+
+  /** .docket/state.json: every task in one file, for agents to read instead of walking the notes. */
+  scheduleSnapshot() {
+    if (!this.isAgentDevice()) return;
+    window.clearTimeout(this.snapTimer);
+    this.snapTimer = window.setTimeout(() => this.writeSnapshot(), 2500);
+  }
+
+  async writeSnapshot() {
+    try {
+      const root = normalizePath(this.settings.rootFolder);
+      const all = allTasks(this.app, root);
+      const byPath = new Map(all.map((e) => [e.node.folder ? e.node.folder.path : null, e.node]).filter(([k]) => k));
+      const tasks = all.map((e) => {
+        const n = e.node;
+        const container = (n.folder ? n.folder.parent : n.file.parent).path;
+        const parent = byPath.get(container);
+        return {
+          id: n.id, name: n.name, path: n.file.path,
+          status: n.cancelled ? 'cancelled' : n.done ? 'done' : 'open',
+          archived: e.archived, archivedOn: n.archived || null, archivedFrom: n.from || null,
+          date: n.date, time: n.time, list: n.list || null,
+          tags: n.tags.map((g) => g.label), parent: parent ? parent.id : null,
+          hasNotes: n.hasNotes, source: n.source, review: n.review,
+          created: n.created ? new Date(n.created).toISOString() : null,
+        };
+      });
+      const state = {
+        docket: this.manifest.version,
+        generated: new Date().toISOString(),
+        today: todayStr(),
+        root,
+        lists: this.listFolders().map((f) => ({ name: f.name, path: f.path })),
+        tags: tagIndex(all).list.map((m) => ({ tag: m.label, count: m.count, open: m.open })),
+        tasks,
+      };
+      const dir = await this.ensureAgentDir();
+      await this.app.vault.adapter.write(`${dir}/state.json`, JSON.stringify(state, null, 2));
+    } catch (err) {
+      console.error('Docket: snapshot', err);
+    }
+  }
+
+  /** Gives every task an id (once, on the agent device). */
+  async assignIds() {
+    const all = allTasks(this.app, this.settings.rootFolder).filter((e) => !e.node.id);
+    for (const e of all) {
+      try { await this.app.fileManager.processFrontMatter(e.node.file, (fm) => { if (!fm.id) fm.id = newId(); }); } catch (_) { /* skip */ }
+    }
+    if (all.length) await this.logAction('docket', `gave ids to ${all.length} task${all.length === 1 ? '' : 's'}`);
+  }
+
+  /** Writes AGENTS.md when it's missing or from another Docket version. */
+  async writeAgentsFile(force) {
+    const path = normalizePath(`${this.settings.rootFolder}/${AGENTS_FILE}`);
+    const a = this.app.vault.adapter;
+    const marker = `<!-- docket ${this.manifest.version} -->`;
+    if (!force && (await a.exists(path)) && (await a.read(path)).includes(marker)) return;
+    await a.write(path, agentsDoc(this.settings, this.manifest.version) + `\n${marker}\n`);
+  }
+
+  startAgentJobs() {
+    if (!this.isAgentDevice() || this.agentJobs) return;
+    this.agentJobs = true;
+    this.app.workspace.onLayoutReady(async () => {
+      await this.ensureAgentDir();
+      await this.writeAgentsFile();
+      window.setTimeout(() => this.assignIds().then(() => this.writeSnapshot()), 12000);
+      await this.runQueue();
+      this.registerInterval(window.setInterval(() => this.runQueue(), 4000));
+    });
   }
 
   /* ----- drag and drop ----- */
@@ -2402,5 +2868,5 @@ class DocketPlugin extends Plugin {
 module.exports = DocketPlugin;
 module.exports._logic = {
   normTime, splitTime, byTime, daysAgo, parseTitledNote, normDate, isDone, sanitizeName, buildTree, selectForDay, selectForDate, selectUnscheduled, todayStr, addDays,
-  archiveNodes, attachArchived, archiveGroup, stillShown,
+  archiveNodes, attachArchived, archiveGroup, stillShown, parseDay, newId,
 };

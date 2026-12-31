@@ -132,3 +132,17 @@ Any `#word` becomes a tag: in a task's name as you type it, in the Shortcut's ti
   - the Inbox (its list, or the Inbox button): it moves to the Inbox, undated.
   Holding over a toolbar button for a moment opens that screen, so a task can be carried from Lists to a day, for example.
 
+## Agents
+
+Docket is built to be worked on by AI agents as well as by you.
+
+- **`Planner/AGENTS.md`**: the contract. Folder layout, every frontmatter field, the rules, and how to change things. Docket writes it and keeps it current.
+- **Actions, one engine**: `add`, `complete`, `cancel`, `restore`, `delete`, `schedule`, `migrate`, `move`, `rename`, `accept`, `open`, reachable two ways:
+  - **Queue**: lines in `Planner/.docket/queue.md`, e.g. `add: Call the dentist #health | date: tomorrow`. Docket runs them within seconds and removes them.
+  - **Link**: `obsidian://docket?action=add&name=…&date=…&source=agent`, or the shorthand `obsidian://docket?add=Buy%20milk`.
+- **Stable ids**: every task gets an `id:` that survives renames and moves.
+- **Snapshot**: `Planner/.docket/state.json` lists every task (status, date, list, tags, parent, review…), rewritten a few seconds after any change.
+- **Log**: `Planner/.docket/log.md` records each action, who sent it (`agent`, `link`, `user`, `docket`) and whether it worked.
+- **Guard rails** (Settings → Agents): what agents may do (add only / add and change / everything), and an optional review step: agent tasks show "FROM AGENT · REVIEW" until you swipe right and Accept.
+- **One device runs the jobs** (queue, snapshot, log, ids, AGENTS.md): on by default on desktops, off on phones, so two devices never run the same queue. Change it in Settings → Agents.
+
