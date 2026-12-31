@@ -104,7 +104,7 @@ Planner, Lists and Archive show each section on its own ground. Future days and 
 The search button at the end of the toolbar opens Spotlight. Its search bar floats over the keyboard while you type and over the toolbar when the keyboard is closed; the round button beside it closes the keyboard.
 
 - **Go to**: screens (Inbox, Planner, Lists, Tags, Archive), each list by name, and Docket actions (Settings, Update Docket, Show/Hide Obsidian interface).
-- **Tags**: matching tags as pills. Type `#tag` and press return to open that tag's screen. The # button in Spotlight's top bar opens the Tags page.
+- **Tags**: matching tags as pills. Type `#tag` and press return to open that tag's screen. Spotlight's top bar has Tags (#), Archive and Settings.
 - **Tasks**: open, list, archived and note-text matches; tap to open the note.
 - **Add**: the typed text to the Inbox, today, tomorrow or any list (its #tags become tags), or as a new list.
 - Return picks the first row. With nothing typed it shows your newest open tasks.

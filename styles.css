@@ -1196,6 +1196,7 @@ body.theme-dark .docket-root, body.theme-dark .dk-note-bar { --dk-light: var(--d
 .dk-spot-top {
   display: flex;
   justify-content: flex-end;
+  gap: var(--space-8);
   padding: calc(var(--space-10) + env(safe-area-inset-top)) var(--space-14) 0;
 }
 .dk-spot-results {
@@ -1217,7 +1218,8 @@ body.theme-dark .docket-root, body.theme-dark .dk-note-bar { --dk-light: var(--d
 }
 .docket-root.is-typing .dk-spot-dock { bottom: calc(var(--dk-kb) + var(--space-10)); }
 /* Keyboard height unknown: dock at the top, under the top bar, and results below it. */
-.docket-root.is-kb-unknown .dk-spot-dock { bottom: auto; top: calc(var(--space-10) + env(safe-area-inset-top)); inset-inline: var(--space-14) calc(var(--space-14) + var(--size-tool) + var(--space-8)); }
+.docket-root.is-kb-unknown .dk-spot-dock { bottom: auto; top: calc(var(--space-10) + env(safe-area-inset-top) + var(--size-tool) + var(--space-8)); }
+.docket-root.is-kb-unknown .dk-spot-results { padding-top: calc(var(--size-control) + var(--size-tool) + var(--space-24)); }
 .docket-root.is-kb-unknown .dk-spot-results { padding-top: calc(var(--size-control) + var(--space-18)); }
 .docket-root.is-kb-unknown .dk-spot::after { display: none; }
 .docket-root.is-kb-unknown .dk-kb-float { bottom: auto; top: calc(var(--space-10) + env(safe-area-inset-top) + var(--size-tool) + var(--space-8)); }

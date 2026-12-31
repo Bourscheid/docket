@@ -50,6 +50,7 @@ const GICONS = {
  "inbox": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 13.5 6.6 6.3A2 2 0 0 1 8.5 5h7a2 2 0 0 1 1.9 1.3L20 13.5\"/><path d=\"M4 13.5V17a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3.5h-4.5l-1.2 2h-4.6l-1.2-2Z\"/></svg>"
 };
 Object.assign(GICONS, {
+ "archive": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="4.5" rx="1"/><path d="M5 9v9a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V9M10 13h4"/></svg>',
  "next": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 6v12l9-6zM18 6v12\"/></svg>",
  "hash": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4 8 20M16 4l-2 16M5 9h15M4 15h15"/></svg>',
  "search": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"10.5\" cy=\"10.5\" r=\"6\"/><path d=\"M15 15l5 5\"/></svg>",
@@ -910,10 +911,17 @@ class DocketView extends ItemView {
     root.addClass('has-spot');
     // Top bar: the way into Tags.
     const top = spot.createDiv({ cls: 'dk-spot-top' });
-    const tagsBtn = gIcon(top.createDiv({ cls: 'dk-top-btn' }), 'hash');
-    tagsBtn.setAttr('role', 'button');
-    tagsBtn.setAttr('aria-label', 'Tags');
-    tagsBtn.onclick = () => this.goTo('tags');
+    // Top bar: Tags, Archive, Settings.
+    for (const [icon, label, run] of [
+      ['hash', 'Tags', () => this.goTo('tags')],
+      ['archive', 'Archive', () => this.goTo('archive')],
+      ['settings', 'Settings', () => { this.closeSpotlight(); plugin.openSettings(); }],
+    ]) {
+      const b = gIcon(top.createDiv({ cls: 'dk-top-btn' }), icon);
+      b.setAttr('role', 'button');
+      b.setAttr('aria-label', label);
+      b.onclick = run;
+    }
     const results = spot.createDiv({ cls: 'dk-spot-results' });
     // The search bar docks at the bottom: over the keyboard while typing, over the toolbar otherwise.
     const dock = spot.createDiv({ cls: 'dk-spot-dock' });
@@ -947,7 +955,7 @@ class DocketView extends ItemView {
       { icon: 'calendar', label: 'Planner', words: 'planner week today calendar schedule', run: () => this.goTo('week') },
       { icon: 'list', label: 'Lists', words: 'lists', run: () => this.goTo('lists') },
       { icon: 'hash', label: 'Tags', words: 'tags', run: () => this.goTo('tags') },
-      { icon: 'undo', label: 'Archive', words: 'archive done finished', run: () => this.goTo('archive') },
+      { icon: 'archive', label: 'Archive', words: 'archive done finished', run: () => this.goTo('archive') },
       { icon: 'settings', label: 'Settings', words: 'settings preferences theme', run: () => plugin.openSettings() },
       { icon: 'next', label: 'Update Docket', words: 'update docket upgrade version', run: () => plugin.updateDocket() },
       { icon: 'settings', label: plugin.settings.showObsidian ? 'Hide Obsidian interface' : 'Show Obsidian interface', words: 'obsidian interface show hide', run: () => plugin.setShowObsidian(!plugin.settings.showObsidian) },
