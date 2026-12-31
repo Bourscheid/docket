@@ -50,6 +50,7 @@ const GICONS = {
  "inbox": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 13.5 6.6 6.3A2 2 0 0 1 8.5 5h7a2 2 0 0 1 1.9 1.3L20 13.5\"/><path d=\"M4 13.5V17a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3.5h-4.5l-1.2 2h-4.6l-1.2-2Z\"/></svg>"
 };
 Object.assign(GICONS, {
+ "next": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 6v12l9-6zM18 6v12\"/></svg>",
  "hash": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4 8 20M16 4l-2 16M5 9h15M4 15h15"/></svg>',
  "search": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"10.5\" cy=\"10.5\" r=\"6\"/><path d=\"M15 15l5 5\"/></svg>",
  "close": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg>",
@@ -658,6 +659,17 @@ const ui = {
     }, true);
   },
 
+  /** Round button that closes the keyboard (blurs whatever Docket field has focus). */
+  kbHide(parent) {
+    const b = gIcon(parent.createDiv({ cls: 'dk-kb-hide' }), 'down');
+    b.setAttr('role', 'button');
+    b.setAttr('aria-label', 'Close keyboard');
+    // pointerdown keeps the field from losing focus before the tap lands; then blur on purpose.
+    b.addEventListener('pointerdown', (e) => e.preventDefault());
+    b.addEventListener('click', () => { const a = document.activeElement; if (a && a.blur) a.blur(); });
+    return b;
+  },
+
   openSwipe: null,
   closeSwipe() {
     if (ui.openSwipe && ui.openSwipe.dkClose) ui.openSwipe.dkClose();
@@ -791,7 +803,6 @@ const TOOLS = [
   { id: 'capture', icon: 'inbox', aria: 'Inbox' },
   { id: 'week', icon: 'calendar', aria: 'Planner' },
   { id: 'lists', icon: 'list', aria: 'Lists' },
-  { id: 'tags', icon: 'hash', aria: 'Tags' },
   { id: 'spotlight', icon: 'search', aria: 'Spotlight' },
 ];
 const MODES = ['capture', 'week', 'lists', 'archive', 'tags', 'tag'];
@@ -843,6 +854,20 @@ class DocketView extends ItemView {
     c.addEventListener('pointerdown', (e) => {
       if (ui.openSwipe && !ui.openSwipe.contains(e.target)) ui.closeSwipe();
     }, true);
+    // Keyboard: while a Docket field has focus, the root gets `is-typing` and `--dk-kb`, the keyboard's
+    // height over the layout (0 when the web view itself shrinks to make room).
+    ui.kbHide(c.createDiv({ cls: 'dk-kb-float' }));
+    const vv = window.visualViewport;
+    const track = () => {
+      const a = document.activeElement;
+      const typing = !!a && c.contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName);
+      const kb = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
+      c.toggleClass('is-typing', typing);
+      c.style.setProperty('--dk-kb', `${typing ? kb : 0}px`);
+    };
+    this.registerDomEvent(c, 'focusin', () => window.setTimeout(track, 0));
+    this.registerDomEvent(c, 'focusout', () => window.setTimeout(track, 0));
+    if (vv) { this.registerDomEvent(vv, 'resize', track); this.registerDomEvent(vv, 'scroll', track); }
     this.toolEls = ui.toolbar(c, TOOLS, (id) => {
       if (id === 'spotlight') { if (this.spotEl) this.closeSpotlight(); else this.openSpotlight(); return; }
       this.closeSpotlight();
@@ -858,23 +883,35 @@ class DocketView extends ItemView {
   async openSpotlight() {
     if (this.spotEl) { this.spotInput.focus(); return; }
     ui.closeSwipe();
+    const plugin = this.plugin;
     const root = this.contentEl;
     const spot = root.createDiv({ cls: 'dk-spot' });
     this.spotEl = spot;
-    const bar = spot.createDiv({ cls: 'dk-spot-bar' });
+    root.addClass('has-spot');
+    // Top bar: the way into Tags.
+    const top = spot.createDiv({ cls: 'dk-spot-top' });
+    const tagsBtn = gIcon(top.createDiv({ cls: 'dk-top-btn' }), 'hash');
+    tagsBtn.setAttr('role', 'button');
+    tagsBtn.setAttr('aria-label', 'Tags');
+    tagsBtn.onclick = () => this.goTo('tags');
+    const results = spot.createDiv({ cls: 'dk-spot-results' });
+    // The search bar docks at the bottom: over the keyboard while typing, over the toolbar otherwise.
+    const dock = spot.createDiv({ cls: 'dk-spot-dock' });
+    const bar = dock.createDiv({ cls: 'dk-spot-bar' });
     gIcon(bar.createDiv({ cls: 'dk-spot-icon' }), 'search');
-    const input = bar.createEl('input', { cls: 'dk-spot-input', attr: { type: 'text', placeholder: 'Search or add a task', enterkeyhint: 'go', autocapitalize: 'sentences' } });
+    const input = bar.createEl('input', { cls: 'dk-spot-input', attr: { type: 'text', placeholder: 'Search, go to, or add', enterkeyhint: 'go', autocapitalize: 'sentences' } });
     this.spotInput = input;
     const close = gIcon(bar.createDiv({ cls: 'dk-spot-close' }), 'close');
     close.setAttr('role', 'button');
     close.setAttr('aria-label', 'Close spotlight');
     close.onclick = () => this.closeSpotlight();
-    const results = spot.createDiv({ cls: 'dk-spot-results' });
-    for (const [id, el] of Object.entries(this.toolEls)) el.toggleClass('is-active', id === 'spotlight');
+    ui.kbHide(dock);
+    this.markTools();
 
-    // Everything Docket knows about, read once per opening: open tasks, lists, archive, note text.
-    const rootPath = normalizePath(this.plugin.settings.rootFolder);
+    const rootPath = normalizePath(plugin.settings.rootFolder);
     const all = allTasks(this.app, rootPath);
+    const tags = tagIndex(all);
+    const lists = plugin.listFolders();
     const bodies = new Map();
     Promise.all(all.map(async (e) => {
       try {
@@ -883,61 +920,113 @@ class DocketView extends ItemView {
       } catch (_) { /* unreadable: names only */ }
     })).then(() => draw());
 
-    const where = whereOf;
+    // Screens and actions, found by name.
+    const tomorrow = addDays(todayStr(), 1);
+    const commands = [
+      { icon: 'inbox', label: 'Inbox', words: 'inbox capture', run: () => this.goTo('capture') },
+      { icon: 'calendar', label: 'Planner', words: 'planner week today calendar schedule', run: () => this.goTo('week') },
+      { icon: 'list', label: 'Lists', words: 'lists', run: () => this.goTo('lists') },
+      { icon: 'hash', label: 'Tags', words: 'tags', run: () => this.goTo('tags') },
+      { icon: 'undo', label: 'Archive', words: 'archive done finished', run: () => this.goTo('archive') },
+      { icon: 'settings', label: 'Settings', words: 'settings preferences theme', run: () => plugin.openSettings() },
+      { icon: 'next', label: 'Update Docket', words: 'update docket upgrade version', run: () => plugin.updateDocket() },
+      { icon: 'settings', label: plugin.settings.showObsidian ? 'Hide Obsidian interface' : 'Show Obsidian interface', words: 'obsidian interface show hide', run: () => plugin.setShowObsidian(!plugin.settings.showObsidian) },
+      ...lists.map((f) => ({ icon: 'list', label: f.name, meta: 'LIST', words: `${f.name} list`, run: () => this.goTo('lists', { openList: f.path }) })),
+    ];
+    const matches = (words, q) => words.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)) || words.toLowerCase().startsWith(q);
+
+    let rows = [];
     const draw = () => {
       results.empty();
+      rows = [];
       const q = input.value.trim();
-      const ql = q.toLowerCase();
-      const hits = [];
-      for (const e of all) {
-        const name = e.node.name.toLowerCase();
-        const body = bodies.get(e.node.file.path) || '';
-        let score = -1, snippet = '';
-        if (!q) score = e.archived ? -1 : 0;
-        else if (name.startsWith(ql)) score = 3;
-        else if (name.includes(ql)) score = 2;
-        else {
-          const i = body.toLowerCase().indexOf(ql);
-          if (i >= 0) {
-            score = 1;
-            const a = Math.max(0, i - 24);
-            snippet = `${a ? '…' : ''}${body.slice(a, i + ql.length + 40).replace(/\s+/g, ' ')}${i + ql.length + 40 < body.length ? '…' : ''}`;
+      const tagQuery = q.startsWith('#') ? q.slice(1).toLowerCase() : null;
+      const ql = (tagQuery != null ? tagQuery : q).toLowerCase();
+      const group = (label) => {
+        if (label) results.createDiv({ cls: 'dk-spot-label', text: label });
+        return results.createDiv({ cls: 'dk-spot-group' });
+      };
+      const row = (box, { icon, glyph, label, meta, snippet, run, cls }) => {
+        const r = box.createDiv({ cls: `dk-spot-row${cls ? ` ${cls}` : ''}` });
+        const g = r.createDiv({ cls: `dk-spot-glyph${glyph ? ' is-mark' : ''}` });
+        if (icon) gIcon(g, icon); else g.setText(glyph || '');
+        const main = r.createDiv({ cls: 'dk-spot-main' });
+        main.createDiv({ cls: 'dk-spot-name', text: label });
+        if (meta) main.createDiv({ cls: 'dk-spot-meta', text: meta });
+        if (snippet) main.createDiv({ cls: 'dk-spot-snippet', text: snippet });
+        r.onclick = () => run();
+        rows.push(r);
+        return r;
+      };
+
+      // Go to: screens, lists, actions.
+      if (q && tagQuery == null) {
+        const hits = commands.filter((c) => matches(c.words, ql));
+        if (hits.length) {
+          const box = group('GO TO');
+          for (const c of hits.slice(0, 6)) row(box, { icon: c.icon, label: c.label, meta: c.meta, run: () => { this.closeSpotlight(); c.run(); } });
+        }
+      }
+      // Tags.
+      const tagHits = q ? tags.list.filter((m) => m.key.includes(ql)).sort((a, b) => (b.key.startsWith(ql) - a.key.startsWith(ql)) || (b.count - a.count)) : [];
+      if (tagHits.length) {
+        const box = group('TAGS');
+        const cloud = box.createDiv({ cls: 'dk-spot-tags' });
+        for (const m of tagHits.slice(0, 12)) {
+          const pill = ui.tagPill(cloud, m, m.index, (key) => this.openTag(key), { count: m.count });
+          rows.push(pill);
+        }
+      }
+      // Tasks.
+      if (tagQuery == null) {
+        const hits = [];
+        for (const e of all) {
+          const name = e.node.name.toLowerCase();
+          const body = bodies.get(e.node.file.path) || '';
+          let score = -1, snippet = '';
+          if (!q) score = e.archived ? -1 : 0;
+          else if (name.startsWith(ql)) score = 3;
+          else if (name.includes(ql)) score = 2;
+          else {
+            const i = body.toLowerCase().indexOf(ql);
+            if (i >= 0) {
+              score = 1;
+              const a = Math.max(0, i - 24);
+              snippet = `${a ? '…' : ''}${body.slice(a, i + ql.length + 40).replace(/\s+/g, ' ')}${i + ql.length + 40 < body.length ? '…' : ''}`;
+            }
           }
+          if (score >= 0) hits.push({ e, score, snippet });
         }
-        if (score < 0) continue;
-        hits.push({ e, score, snippet });
-      }
-      // Best match first; open before archived; newest first among equals.
-      hits.sort((a, b) => (b.score - a.score) || (a.e.archived - b.e.archived) || (b.e.node.created - a.e.node.created));
-      const shown = q ? hits.slice(0, 50) : hits.filter((h) => !h.e.node.done && !h.e.node.cancelled).slice(0, 12);
-      if (shown.length) {
-        if (!q) results.createDiv({ cls: 'dk-spot-label', text: 'RECENT' });
-        const box = results.createDiv({ cls: 'dk-spot-group' });
-        for (const { e, snippet } of shown) {
-          const n = e.node;
-          const row = box.createDiv({ cls: 'dk-spot-row' });
-          if (n.cancelled) row.addClass('is-cancelled');
-          row.createDiv({ cls: 'dk-spot-glyph is-mark', text: n.cancelled || n.done ? '×' : n.time ? '○' : '•' });
-          const main = row.createDiv({ cls: 'dk-spot-main' });
-          main.createDiv({ cls: 'dk-spot-name', text: n.name });
-          main.createDiv({ cls: 'dk-spot-meta', text: where(e) });
-          if (snippet) main.createDiv({ cls: 'dk-spot-snippet', text: snippet });
-          row.onclick = () => { this.closeSpotlight(); this.plugin.openNote(n.file); };
+        hits.sort((a, b) => (b.score - a.score) || (a.e.archived - b.e.archived) || (b.e.node.created - a.e.node.created));
+        const shown = q ? hits.slice(0, 50) : hits.filter((h) => !h.e.node.done && !h.e.node.cancelled).slice(0, 12);
+        if (shown.length) {
+          const box = group(q ? 'TASKS' : 'RECENT');
+          for (const { e, snippet } of shown) {
+            const n = e.node;
+            const r = row(box, {
+              glyph: n.cancelled || n.done ? '×' : n.time ? '○' : '•',
+              label: n.name, meta: whereOf(e), snippet,
+              cls: n.cancelled ? 'is-cancelled' : '',
+              run: () => { this.closeSpotlight(); plugin.openNote(n.file); },
+            });
+            if (n.tags.length) {
+              const box2 = r.querySelector('.dk-spot-main').createDiv({ cls: 'dk-task-tags' });
+              for (const g of n.tags) { const m = tags.byKey.get(g.key); ui.tagPill(box2, g, m ? m.index : 0, (key) => this.openTag(key)); }
+            }
+          }
+        } else if (q) {
+          results.createDiv({ cls: 'dk-spot-label', text: 'NO TASKS FOUND' });
         }
-      } else if (q) {
-        results.createDiv({ cls: 'dk-spot-label', text: 'NO TASKS FOUND' });
-      }
-      if (q) {
-        // Then the actions: the typed text as a new task.
-        const acts = results.createDiv({ cls: 'dk-spot-group' });
-        const act = (icon, label, run) => {
-          const row = acts.createDiv({ cls: 'dk-spot-row is-action' });
-          gIcon(row.createDiv({ cls: 'dk-spot-glyph' }), icon);
-          row.createDiv({ cls: 'dk-spot-name', text: label });
-          row.onclick = async () => { await run(); this.closeSpotlight(); };
-        };
-        act('plus', `Add “${q}” to Inbox`, () => this.plugin.createTask(rootPath, q, null, true));
-        act('sun', `Add “${q}” to today`, () => this.plugin.createTask(rootPath, q, todayStr(), true));
+        // Add: the typed text as a new task (its #tags become tags).
+        if (q) {
+          const box = group('ADD');
+          const add = (icon, label, folder, date) => row(box, { icon, label, run: async () => { this.closeSpotlight(); await plugin.createTask(folder, q, date, true); } });
+          add('plus', `Add “${q}” to Inbox`, rootPath, null);
+          add('sun', `Add “${q}” to today`, rootPath, todayStr());
+          add('right', `Add “${q}” to tomorrow`, rootPath, tomorrow);
+          for (const f of lists) add('list', `Add “${q}” to ${f.name}`, f.path, null);
+          row(box, { icon: 'plus', label: `New list “${sanitizeName(q)}”`, run: async () => { this.closeSpotlight(); await plugin.createList(q); this.goTo('lists'); } });
+        }
       }
     };
     input.addEventListener('input', draw);
@@ -945,20 +1034,40 @@ class DocketView extends ItemView {
       if (e.key === 'Escape') { e.preventDefault(); this.closeSpotlight(); }
       if (e.key === 'Enter') {
         e.preventDefault();
-        const first = results.querySelector('.dk-spot-row');
-        if (first) first.click();
+        const q = input.value.trim();
+        if (q.startsWith('#')) {
+          // "#tag" + return: that tag's screen (exact name first, else the best match).
+          const k = tagKey(q.slice(1));
+          const m = tags.byKey.get(k) || tags.list.find((x) => x.key.startsWith(k)) || tags.list.find((x) => x.key.includes(k));
+          if (m) this.openTag(m.key);
+          return;
+        }
+        if (rows[0]) rows[0].click();
       }
     });
     draw();
     window.setTimeout(() => input.focus(), 30);
   }
 
+  /** Closes spotlight, then shows a screen. */
+  goTo(mode, opts = {}) {
+    this.closeSpotlight();
+    if (opts.openList) this.openLists.add(opts.openList);
+    if (this.mode === mode) this.render(); else this.setMode(mode);
+  }
+
+  markTools() {
+    if (!this.toolEls) return;
+    for (const [id, el] of Object.entries(this.toolEls)) el.toggleClass('is-active', id === 'spotlight' ? !!this.spotEl : !this.spotEl && id === this.mode);
+  }
+
   closeSpotlight() {
     if (!this.spotEl) return;
     this.spotEl.remove();
     this.spotEl = null;
+    this.contentEl.removeClass('has-spot');
     this.spotInput = null;
-    if (this.toolEls) for (const [id, el] of Object.entries(this.toolEls)) el.toggleClass('is-active', id === this.mode || (id === 'tags' && this.mode === 'tag'));
+    this.markTools();
   }
 
   setMode(mode) {
@@ -979,7 +1088,7 @@ class DocketView extends ItemView {
     this.tagIdx = tagIndex(this.allTasksCache);
     this.plugin.applyTheme();
     this.plugin.updateFocus();
-    for (const [id, el] of Object.entries(this.toolEls)) el.toggleClass('is-active', id === 'spotlight' ? !!this.spotEl : !this.spotEl && (id === this.mode || (id === 'tags' && this.mode === 'tag')));
+    this.markTools();
     this.lastDay = todayStr();
     this.scrollEl.empty();
     this.slots = { days: [] };
@@ -1327,6 +1436,10 @@ class DocketSettingTab extends PluginSettingTab {
   display() {
     const { containerEl } = this;
     containerEl.empty();
+    new Setting(containerEl)
+      .setName('Update Docket')
+      .setDesc(`Installed: ${this.plugin.manifest.version}. Gets the newest release from GitHub and reloads Docket.`)
+      .addButton((b) => b.setButtonText('Update').setCta().onClick(() => this.plugin.updateDocket()));
     new Setting(containerEl)
       .setName('Archive')
       .setDesc('Finished, dropped and deleted tasks, grouped by Inbox, Schedule and each list.')
@@ -1829,6 +1942,39 @@ class DocketPlugin extends Plugin {
   }
 
   archivePath() { return archivePathOf(normalizePath(this.settings.rootFolder)); }
+
+  /**
+   * Fetches the newest release from GitHub and reloads Docket with it. The files go into this
+   * plugin's own folder, the same ones BRAT writes.
+   */
+  async updateDocket() {
+    const repo = 'Bourscheid/docket';
+    const note = new Notice('Docket: checking for updates…', 0);
+    try {
+      const rel = await obsidian.requestUrl({ url: `https://api.github.com/repos/${repo}/releases/latest`, headers: { Accept: 'application/vnd.github+json' } });
+      const latest = String(rel.json.tag_name || '').replace(/^v/, '');
+      const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+      if (!latest || !newer(latest, this.manifest.version)) { note.setMessage(`Docket ${this.manifest.version} is up to date.`); window.setTimeout(() => note.hide(), 3000); return; }
+      const dir = this.manifest.dir || `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
+      for (const name of ['main.js', 'manifest.json', 'styles.css']) {
+        const asset = (rel.json.assets || []).find((a) => a.name === name);
+        if (!asset) { if (name === 'styles.css') continue; throw new Error(`release has no ${name}`); }
+        const res = await obsidian.requestUrl({ url: asset.browser_download_url });
+        await this.app.vault.adapter.write(`${dir}/${name}`, res.text);
+      }
+      note.setMessage(`Docket updated to ${latest}. Reloading…`);
+      const id = this.manifest.id;
+      const plugins = this.app.plugins;
+      window.setTimeout(async () => {
+        note.hide();
+        await plugins.disablePlugin(id);
+        await plugins.enablePlugin(id);
+      }, 600);
+    } catch (e) {
+      note.setMessage(`Docket couldn't update: ${e.message}`);
+      window.setTimeout(() => note.hide(), 5000);
+    }
+  }
 
   /** Moves a task (its folder, when it has sub-tasks) into `dest`, keeping the note named after its folder. */
   async moveTask(node, dest) {

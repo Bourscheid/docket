@@ -101,13 +101,24 @@ Planner, Lists and Archive show each section on its own ground. Future days and 
 
 ## Spotlight
 
-The search button at the end of the toolbar opens Spotlight. Type to find any task: open ones, list items, archived ones, and words inside a task's note. Tap a result to open its note. Under the results, the typed text can be added to the Inbox or to today. Return picks the first row, and the button or × closes it. With nothing typed it shows your newest open tasks.
+The search button at the end of the toolbar opens Spotlight. Its search bar floats over the keyboard while you type and over the toolbar when the keyboard is closed; the round button beside it closes the keyboard.
+
+- **Go to**: screens (Inbox, Planner, Lists, Tags, Archive), each list by name, and Docket actions (Settings, Update Docket, Show/Hide Obsidian interface).
+- **Tags**: matching tags as pills. Type `#tag` and press return to open that tag's screen. The # button in Spotlight's top bar opens the Tags page.
+- **Tasks**: open, list, archived and note-text matches; tap to open the note.
+- **Add**: the typed text to the Inbox, today, tomorrow or any list (its #tags become tags), or as a new list.
+- Return picks the first row. With nothing typed it shows your newest open tasks.
 
 ## Tags
 
 Any `#word` becomes a tag: in a task's name as you type it, in the Shortcut's title, or anywhere in the note (Obsidian's own tag rules, including the `tags` property). Tags at the start or end of a name are taken out of it and kept in the note's `tags` property. File names can't hold `#`, so a tag inside the sentence keeps its word ("Call #mum about" → "Call mum about", tagged mum).
 
-- **Tags** (the # button, after Lists) shows every tag as a pill in the theme's six category colours. After six, the same colours come back in lighter shades. A tag used only on finished tasks is drawn as an outline.
+- **Tags** (the # button in Spotlight's top bar, or "tags" in Spotlight) shows every tag as a pill in the theme's six category colours. After six, the same colours come back in lighter shades. A tag used only on finished tasks is drawn as an outline.
 - Tap a tag to open its screen: its open tasks, then its finished ones. The round arrow goes back to all tags.
 - Tasks show their tags as small pills under the name everywhere; tapping one opens that tag.
+
+## Updating and typing
+
+- **Settings → Update Docket** fetches the newest release from GitHub and reloads Docket (also in Spotlight: "update").
+- While typing in Docket, the toolbar steps aside and a round button above the keyboard closes it.
 
