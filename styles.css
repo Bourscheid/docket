@@ -877,13 +877,13 @@
   margin: var(--space-2) calc(var(--space-10) * -1);
   border-radius: var(--radius-lg);
 }
-.dk-swipe.is-late-1 > .dk-task,
-.dk-swipe.is-late-2 > .dk-task {
+.dk-swipe.is-late-1 .dk-task,
+.dk-swipe.is-late-2 .dk-task {
   padding-inline: calc(var(--space-10) + var(--dk-indent) * var(--dk-depth, 0)) var(--space-10);
   border-radius: var(--radius-lg);
 }
-.dk-swipe.is-late-1 > .dk-task { background: var(--dk-late-1); }
-.dk-swipe.is-late-2 > .dk-task { background: var(--dk-late-2); }
+.dk-swipe.is-late-1 .dk-task { background: var(--dk-late-1); }
+.dk-swipe.is-late-2 .dk-task { background: var(--dk-late-2); }
 .dk-task.is-late-1 :is(.dk-meta, .dk-notes, .dk-time),
 .dk-task.is-late-2 :is(.dk-meta, .dk-notes, .dk-time) { color: var(--on-primary); }
 .dk-task.is-late-1 .dk-more,
@@ -891,7 +891,7 @@
 
 /* ---------- swipe: icon buttons behind a task row ---------- */
 .dk-swipe { position: relative; }  /* no clipping: a sliding row may run past its container */
-.dk-swipe > .dk-task {
+.dk-swipe .dk-task {
   position: relative;
   z-index: 1;
   background: var(--primary);
@@ -909,10 +909,12 @@
 }
 .dk-actions.is-start { inset-inline-start: 0; }
 .dk-actions.is-end { inset-inline-end: 0; }
-.dk-swipe > .dk-actions { align-items: flex-start; height: var(--dk-row); top: 0; }
-.dk-swipe.is-open-start > .dk-actions.is-start,
-.dk-swipe.is-open-end > .dk-actions.is-end,
-.dk-swipe.is-swiping > .dk-actions { visibility: visible; }
+.dk-track { display: flex; align-items: flex-start; }
+.dk-track > .dk-task { flex: 0 0 100%; min-width: 0; box-sizing: border-box; }
+.dk-track > .dk-actions { position: static; inset: auto; flex: 0 0 auto; height: var(--dk-row); }
+.dk-swipe.is-open-start .dk-actions.is-start,
+.dk-swipe.is-open-end .dk-actions.is-end,
+.dk-swipe.is-swiping .dk-actions { visibility: visible; }
 .dk-action { opacity: 0; transform: scale(.6); transition: opacity .12s ease, transform .16s cubic-bezier(.2,.8,.2,1); }
 .dk-action.is-shown { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { .dk-action { transition: none; transform: none; } }

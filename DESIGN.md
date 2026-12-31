@@ -21,7 +21,7 @@ Docket is drawn with the **Graphite design system**, instrument style. Its token
 - **Header**: Silkscreen title, small uppercase sub-line.
 - **Section**: small strong uppercase label, then rows.
 - **Task row**: bare (no hairline, no ground). Bujo mark (• ○ × >), name in 600, time and meta in on-primary-70, Graphite `more` icon.
-- **Swipe**: a task row slides to show round icon buttons (32px, `on-primary-10` ground; Delete filled with `danger`) behind it, at the left edge (swipe right) or the right edge (swipe left). One row open at a time; scrolling or tapping elsewhere closes it.
+- **Swipe**: the row and its buttons share one flex line ([start buttons][row][end buttons]) that slides as a whole, so the buttons always end where the row ended. A task row slides to show round icon buttons (32px, `on-primary-10` ground; Delete filled with `danger`) behind it, at the left edge (swipe right) or the right edge (swipe left). One row open at a time; scrolling or tapping elsewhere closes it.
 - **···**: shown only with `body.docket-show-more` (Obsidian interface or native interface on).
 - **Late task**: the same row on a tinted ground, `--radius-lg`.
 - **Add row**: an empty dot row with a field; tapping anywhere on it starts typing.

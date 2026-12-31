@@ -507,17 +507,21 @@ const ui = {
       }
       sides[side] = btns.length * W;
       bars[side] = bar;
-      wrap.prepend(bar);
     }
     if (!sides.start && !sides.end) return;
+    // One line: [start buttons][row][end buttons]. The bars sit just outside the row's edges in the
+    // same flex line, and the whole line slides, so they always end exactly where the row ended.
+    const track = document.createElement('div');
+    track.className = 'dk-track';
+    wrap.insertBefore(track, row);
+    if (bars.start) { bars.start.style.marginInlineStart = `-${sides.start}px`; track.appendChild(bars.start); }
+    track.appendChild(row);
+    if (bars.end) { bars.end.style.marginInlineEnd = `-${sides.end}px`; track.appendChild(bars.end); }
     let x0 = 0, y0 = 0, base = 0, dx = 0, dragging = false, decided = false, id = null;
     const set = (v, anim) => {
       const tr = anim ? 'transform .2s cubic-bezier(.2,.8,.2,1)' : 'none';
-      row.style.transition = tr;
-      row.style.transform = v ? `translateX(${v}px)` : '';
-      // Keep each bar inside the screen's side margins, whatever width the row ends up with on the device.
-      if (v && !wrap.dkFitted) { ui.fitBars(wrap, bars); wrap.dkFitted = true; }
-      if (!v) wrap.dkFitted = false;
+      track.style.transition = tr;
+      track.style.transform = v ? `translateX(${v}px)` : '';
       // Each button appears only once its whole place is uncovered, so none is ever cut.
       const shown = Math.abs(v);
       for (const [side, bar] of Object.entries(bars)) {
@@ -570,24 +574,6 @@ const ui = {
     row.addEventListener('click', (e) => {
       if (row.dkJustSwiped || wrap.dkOffset) { e.stopPropagation(); e.preventDefault(); if (wrap.dkOffset && !row.dkJustSwiped) ui.closeSwipe(); }
     }, true);
-  },
-
-  /** Moves a row's button bars back inside the page's side margins if they would land outside. */
-  fitBars(wrap, bars) {
-    const page = wrap.closest('.dk-page');
-    const screen = wrap.closest('.dk-screen') || page;
-    if (!page || !screen) return;
-    const box = screen.getBoundingClientRect();
-    const cs = getComputedStyle(page);
-    const left = box.left + (parseFloat(cs.paddingLeft) || 0);
-    const right = box.right - (parseFloat(cs.paddingRight) || 0);
-    for (const [side, bar] of Object.entries(bars)) {
-      bar.style.insetInlineStart = '';
-      bar.style.insetInlineEnd = '';
-      const r = bar.getBoundingClientRect();
-      if (side === 'end' && r.right > right) bar.style.insetInlineEnd = `${r.right - right}px`;
-      if (side === 'start' && r.left < left) bar.style.insetInlineStart = `${left - r.left}px`;
-    }
   },
 
   openSwipe: null,
