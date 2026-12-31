@@ -1375,6 +1375,45 @@ body.theme-dark .docket-root, body.theme-dark .dk-note-bar { --dk-light: var(--d
   :is(.dk-tool, .dk-top-btn, .dk-back, .dk-kb-hide, .dk-spot-close, .dk-action, .dk-note-back, .dk-tag, .dk-mark):active { transform: none; }
 }
 
+/* ---------- drag and drop ---------- */
+.dk-swipe .dk-task { -webkit-touch-callout: none; }
+.dk-drag-ghost {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 20;
+  pointer-events: none;
+  border-radius: var(--radius-lg);
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: inset 0 0 0 var(--hairline) var(--on-primary-20), var(--shadow-float, 0 12px 32px rgb(0 0 0 / .28));
+  opacity: .96;
+  animation: dk-lift var(--dk-dur-1) var(--dk-ease) both;
+}
+.dk-drag-ghost > .dk-task { padding-inline: var(--space-10); background: transparent !important; }
+.dk-drag-ghost .dk-more { display: none; }
+@keyframes dk-lift { from { scale: 1; } to { scale: 1.03; } }
+.dk-swipe.is-dragged { opacity: .35; }
+.docket-root.is-dragging, .docket-root.is-dragging * { -webkit-user-select: none; user-select: none; }
+/* Targets: a task that would take it as a sub-task, a band or the Inbox, a toolbar screen. */
+.dk-swipe.is-drop-target > .dk-track > .dk-task,
+.dk-swipe.is-drop-target > .dk-task {
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 0 0 calc(var(--hairline) * 2) var(--on-primary);
+  background: var(--on-primary-10);
+}
+.dk-band.is-drop-target, .dk-section.is-drop-target { box-shadow: inset 0 0 0 calc(var(--hairline) * 3) var(--on-primary); }
+.dk-section.is-drop-target { border-radius: var(--radius-lg); }
+.dk-tool.is-drop-target { background: var(--on-primary-20); transform: scale(1.12); }
+.docket-root.is-dragging .dk-toolbar { display: flex; }
+
+/* Sideways screen changes slide in from the side they came from. */
+@keyframes dk-from-right { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes dk-from-left { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+.dk-page.is-sliding-left { animation: dk-from-right var(--dk-dur-2) var(--dk-ease); }
+.dk-page.is-sliding-right { animation: dk-from-left var(--dk-dur-2) var(--dk-ease); }
+.dk-page { transition: transform 60ms linear; }
+
 /* ---------- note bar: above a task note opened from Docket ---------- */
 .docket-note-bar { display: none; }
 body.docket-focus .docket-note-leaf > .docket-note-bar {

@@ -675,6 +675,7 @@ const ui = {
       dragging = true; decided = false; id = e.pointerId;
     });
     row.addEventListener('pointermove', (e) => {
+      if (wrap.dkDragging) { dragging = false; return; }
       if (!dragging || e.pointerId !== id) return;
       const mx = e.clientX - x0, my = e.clientY - y0;
       if (!decided) {
@@ -721,6 +722,29 @@ const ui = {
     return b;
   },
 
+  /** Hold still about half a second to start dragging a row; any earlier movement cancels it. */
+  longPress(wrap, row, onLongPress) {
+    let timer = null, x0 = 0, y0 = 0;
+    const cancel = () => { window.clearTimeout(timer); timer = null; };
+    row.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.target.closest('.dk-tag, .dk-more, .dk-mark')) return;
+      x0 = e.clientX; y0 = e.clientY;
+      cancel();
+      timer = window.setTimeout(() => {
+        timer = null;
+        if (wrap.dkOffset) return; // its buttons are open
+        wrap.dkDragging = true;
+        row.dkJustSwiped = true;   // the click that ends the press is not a tap
+        onLongPress({ x: x0, y: y0, wrap });
+      }, 450);
+    });
+    row.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 8) cancel(); });
+    row.addEventListener('pointerup', cancel);
+    row.addEventListener('pointercancel', cancel);
+    row.addEventListener('contextmenu', (e) => e.preventDefault());
+  },
+
   openSwipe: null,
   closeSwipe() {
     if (ui.openSwipe && ui.openSwipe.dkClose) ui.openSwipe.dkClose();
@@ -745,7 +769,7 @@ const ui = {
     return pill;
   },
 
-  task(parent, node, { depth = 0, meta, age, ghost, onToggle, onOpen, onMenu, swipeStart, swipeEnd, onTag, tagIdx }) {
+  task(parent, node, { depth = 0, meta, age, ghost, onToggle, onOpen, onMenu, swipeStart, swipeEnd, onTag, tagIdx, onLongPress }) {
     const wrap = parent.createDiv({ cls: 'dk-swipe' });
     if (node.file) wrap.dataset.path = node.file.path;
     const row = wrap.createDiv({ cls: 'dk-task' });
@@ -775,6 +799,7 @@ const ui = {
     more.onclick = onMenu;
     if (age) wrap.addClass(`is-${age}`);
     if (!ghost) ui.swipe(wrap, row, swipeStart, swipeEnd);
+    if (!ghost && onLongPress) ui.longPress(wrap, row, onLongPress);
     return row;
   },
 
@@ -843,6 +868,7 @@ const ui = {
       b.setAttr('role', 'button');
       b.setAttr('aria-label', it.aria || it.label);
       b.onclick = () => onSelect(it.id);
+      b.dataset.tool = it.id;
       els[it.id] = b;
     }
     return els;
@@ -903,6 +929,7 @@ class DocketView extends ItemView {
     this.screenEl = c.createDiv({ cls: 'dk-screen' });
     this.scrollEl = this.screenEl.createDiv({ cls: 'dk-page' });
     this.screenEl.addEventListener('scroll', () => ui.closeSwipe(), { passive: true });
+    this.bindScreenSwipe();
     c.addEventListener('pointerdown', (e) => {
       if (ui.openSwipe && !ui.openSwipe.contains(e.target)) ui.closeSwipe();
     }, true);
@@ -1129,6 +1156,149 @@ class DocketView extends ItemView {
     window.setTimeout(() => input.focus(), 30);
   }
 
+  /* ----- dragging a task: onto another task (sub-task), a list, a day, or the Inbox ----- */
+
+  startDrag(node, { x, y, wrap }) {
+    if (this.drag) return;
+    haptic('medium');
+    ui.closeSwipe();
+    const c = this.contentEl;
+    const src = wrap.querySelector('.dk-task');
+    const r = src.getBoundingClientRect();
+    const ghost = c.createDiv({ cls: 'dk-drag-ghost' });
+    ghost.appendChild(src.cloneNode(true));
+    ghost.style.width = `${r.width}px`;
+    const off = { x: x - r.left, y: y - r.top };
+    wrap.addClass('is-dragged');
+    c.addClass('is-dragging');
+    const d = this.drag = { node, wrap, ghost, off, x, y, target: null, hoverTool: null, hoverSince: 0, raf: 0 };
+
+    const place = () => { ghost.style.transform = `translate(${d.x - off.x}px, ${d.y - off.y}px)`; };
+    place();
+    const move = (px, py) => { d.x = px; d.y = py; place(); this.dragHover(); };
+    const onPointer = (e) => move(e.clientX, e.clientY);
+    const onTouch = (e) => { if (e.touches[0]) { e.preventDefault(); move(e.touches[0].clientX, e.touches[0].clientY); } };
+    const end = () => this.endDrag();
+    d.off_ = () => {
+      document.removeEventListener('pointermove', onPointer);
+      document.removeEventListener('touchmove', onTouch);
+      document.removeEventListener('pointerup', end);
+      document.removeEventListener('touchend', end);
+      document.removeEventListener('touchcancel', end);
+    };
+    document.addEventListener('pointermove', onPointer);
+    document.addEventListener('touchmove', onTouch, { passive: false });
+    document.addEventListener('pointerup', end);
+    document.addEventListener('touchend', end);
+    document.addEventListener('touchcancel', end);
+    // Scroll near the top and bottom edges while dragging.
+    const tick = () => {
+      if (!this.drag) return;
+      const box = this.screenEl.getBoundingClientRect();
+      if (d.y < box.top + 90) this.screenEl.scrollTop -= 8;
+      else if (d.y > box.bottom - 140) this.screenEl.scrollTop += 8;
+      d.raf = window.requestAnimationFrame(tick);
+    };
+    d.raf = window.requestAnimationFrame(tick);
+    this.dragHover();
+  }
+
+  /** What's under the finger: a task, a band (list or day), the Inbox, or a toolbar screen. */
+  dragTargetAt(x, y) {
+    const d = this.drag;
+    const el = document.elementFromPoint(x, y);
+    if (!el || !this.contentEl.contains(el)) return null;
+    const tool = el.closest('.dk-tool');
+    if (tool) return { kind: 'tool', el: tool, id: tool.dataset.tool };
+    const w = el.closest('.dk-swipe');
+    if (w && w !== d.wrap && w.dataset.path) {
+      const own = d.node.folder && w.dataset.path.startsWith(`${d.node.folder.path}/`);
+      const target = this.nodeByPath.get(w.dataset.path);
+      if (!own && target && !target.archived) return { kind: 'task', el: w, node: target };
+    }
+    const band = el.closest('[data-drop]');
+    if (band) return { kind: band.dataset.drop, el: band, date: band.dataset.date, path: band.dataset.path };
+    return null;
+  }
+
+  dragHover() {
+    const d = this.drag;
+    if (!d) return;
+    const t = this.dragTargetAt(d.x, d.y);
+    if (d.target && (!t || t.el !== d.target.el)) d.target.el.removeClass('is-drop-target');
+    if (t && (!d.target || t.el !== d.target.el)) { t.el.addClass('is-drop-target'); if (t.kind !== 'tool') haptic(); }
+    d.target = t;
+    // Holding over a toolbar screen opens it, so a task can travel between screens.
+    const id = t && t.kind === 'tool' && t.id !== 'spotlight' ? t.id : null;
+    if (id !== d.hoverTool) { d.hoverTool = id; d.hoverSince = Date.now(); window.clearTimeout(d.toolTimer);
+      if (id && id !== this.mode) d.toolTimer = window.setTimeout(() => { if (this.drag && this.drag.hoverTool === id) { haptic(); this.setMode(id); } }, 650);
+    }
+  }
+
+  async endDrag() {
+    const d = this.drag;
+    if (!d) return;
+    this.drag = null;
+    d.off_();
+    window.cancelAnimationFrame(d.raf);
+    window.clearTimeout(d.toolTimer);
+    if (d.target) d.target.el.removeClass('is-drop-target');
+    d.ghost.remove();
+    d.wrap.removeClass('is-dragged');
+    d.wrap.dkDragging = false;
+    const srcRow = d.wrap.querySelector('.dk-task');
+    window.setTimeout(() => { if (srcRow) srcRow.dkJustSwiped = false; }, 60);
+    this.contentEl.removeClass('is-dragging');
+    const t = d.target;
+    if (!t) return;
+    const p = this.plugin;
+    try {
+      if (t.kind === 'task') await p.dropOnTask(d.node, t.node);
+      else if (t.kind === 'list') await p.dropOnList(d.node, t.path);
+      else if (t.kind === 'day') await p.dropOnDay(d.node, t.date);
+      else if (t.kind === 'inbox' || (t.kind === 'tool' && t.id === 'capture')) await p.dropOnInbox(d.node);
+      else return;
+      haptic();
+    } catch (e) {
+      new Notice(`Couldn't move “${d.node.name}”: ${e.message}`);
+    }
+  }
+
+  /* ----- swiping sideways on the page (not on a task) moves between screens ----- */
+
+  bindScreenSwipe() {
+    const ORDER = ['capture', 'week', 'lists', 'tags', 'archive'];
+    const page = this.screenEl;
+    let x0 = 0, y0 = 0, on = false, decided = false, horizontal = false, id = null;
+    page.addEventListener('pointerdown', (e) => {
+      on = !e.target.closest('.dk-swipe, input, textarea, .dk-tag, .dk-band-head, .dk-cloud') && !this.drag && !this.spotEl;
+      if (!on) return;
+      x0 = e.clientX; y0 = e.clientY; decided = false; horizontal = false; id = e.pointerId;
+    });
+    page.addEventListener('pointermove', (e) => {
+      if (!on || e.pointerId !== id) return;
+      const dx = e.clientX - x0, dy = e.clientY - y0;
+      if (!decided && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) { decided = true; horizontal = Math.abs(dx) > Math.abs(dy) * 1.4; }
+      if (decided && horizontal) this.scrollEl.style.transform = `translateX(${dx * 0.25}px)`;
+    });
+    const finish = (e) => {
+      if (!on || (e && e.pointerId !== id)) return;
+      on = false;
+      this.scrollEl.style.transform = '';
+      if (!horizontal) return;
+      const dx = e.clientX - x0;
+      if (Math.abs(dx) < 60) return;
+      const cur = ORDER.indexOf(this.mode === 'tag' ? 'tags' : this.mode);
+      const next = ORDER[cur + (dx < 0 ? 1 : -1)];
+      if (cur < 0 || !next) return;
+      haptic();
+      this.slideDir = dx < 0 ? 'left' : 'right';
+      this.setMode(next);
+    };
+    page.addEventListener('pointerup', finish);
+    page.addEventListener('pointercancel', () => { on = false; this.scrollEl.style.transform = ''; });
+  }
+
   /** Closes spotlight, then shows a screen. */
   goTo(mode, opts = {}) {
     this.closeSpotlight();
@@ -1168,7 +1338,11 @@ class DocketView extends ItemView {
     if (!this.scrollEl) return;
     this.allTasksCache = allTasks(this.app, this.plugin.settings.rootFolder);
     this.tagIdx = tagIndex(this.allTasksCache);
-    if (this.shownMode && this.shownMode !== this.mode) play(this.scrollEl, 'is-entering'); // a new screen fades in
+    if (this.shownMode && this.shownMode !== this.mode) {
+      // A new screen fades in; after a sideways swipe it slides in from that side.
+      play(this.scrollEl, this.slideDir ? `is-sliding-${this.slideDir}` : 'is-entering');
+      this.slideDir = null;
+    }
     this.shownMode = this.mode;
     this.plugin.applyTheme();
     this.plugin.updateFocus();
@@ -1194,6 +1368,7 @@ class DocketView extends ItemView {
     // Today is one accent band: late tasks first, then today's.
     const todayBand = ui.band(el, { label: 'TODAY', tone: 'accent' });
     todayBand.el.addClass('is-first');
+    Object.assign(todayBand.el.dataset, { drop: 'day', date: today });
     s.pending = ui.section(todayBand.el, 'PENDING');
     todayBand.el.insertBefore(s.pending.el, todayBand.el.firstChild); // late tasks above the TODAY label
     s.today = { el: todayBand.el, list: todayBand.list };
@@ -1213,6 +1388,7 @@ class DocketView extends ItemView {
       ui.addRow(b.body, {
         onSubmit: (v) => this.plugin.createTask(this.plugin.settings.rootFolder, v, day, true),
       });
+      Object.assign(b.el.dataset, { drop: 'day', date: day });
       s.days.push({ day, list: b.list, count: b.count });
     }
   }
@@ -1222,6 +1398,7 @@ class DocketView extends ItemView {
     const s = this.slots;
     ui.header(el, { title: 'INBOX' });
     s.capture = ui.section(el, null);
+    s.capture.el.dataset.drop = 'inbox';
     ui.addRow(s.capture.el, {
       onSubmit: (v) => this.plugin.createTask(this.plugin.settings.rootFolder, v, null, true),
     });
@@ -1245,6 +1422,7 @@ class DocketView extends ItemView {
         onToggle: (o) => { if (o) this.openLists.add(folder.path); else this.openLists.delete(folder.path); },
       });
       if (i === 0) b.el.addClass('is-first');
+      Object.assign(b.el.dataset, { drop: 'list', path: folder.path });
       ui.addRow(b.body, { onSubmit: (v) => plugin.createTask(folder.path, v, null, true) });
       s.lists.push({ folder, list: b.list, count: b.count });
     });
@@ -1427,6 +1605,7 @@ class DocketView extends ItemView {
 
   renderNode(list, node, depth, ctxDay, meta, age) {
     const plugin = this.plugin;
+    (this.nodeByPath = this.nodeByPath || new Map()).set(node.file.path, node);
     const ownMeta = meta || (node.date && node.date !== ctxDay ? fmt(node.date, 'DD.MM') : '');
     ui.task(list, node, {
       depth,
@@ -1437,6 +1616,7 @@ class DocketView extends ItemView {
       onMenu: (evt) => this.showMenu(evt, node),
       onTag: (key) => this.openTag(key),
       tagIdx: this.tagIdx,
+      onLongPress: node.archived ? null : (p) => this.startDrag(node, p),
       ...this.swipesFor(node),
     });
     for (const child of node.children) this.renderNode(list, child, depth + 1, ctxDay, '');
@@ -1949,23 +2129,62 @@ class DocketPlugin extends Plugin {
     }
   }
 
-  async addSubtask(node, rawName) {
-    let folderPath;
-    if (node.folder) {
-      folderPath = node.folder.path;
-    } else {
-      // Turn "X.md" into "X/X.md" so it can hold sub-tasks.
-      const file = node.file;
-      folderPath = normalizePath(`${file.parent.path}/${file.basename}`);
-      try {
-        await this.ensureFolder(folderPath);
-        await this.app.fileManager.renameFile(file, normalizePath(`${folderPath}/${file.name}`));
-      } catch (e) {
-        new Notice(`Couldn't convert “${file.basename}” into a folder: ${e.message}`);
-        return;
-      }
+  /** The folder that holds a task's sub-tasks, turning "X.md" into "X/X.md" if needed. */
+  async taskFolder(node) {
+    if (node.folder) return node.folder.path;
+    const file = node.file;
+    const folderPath = normalizePath(`${file.parent.path}/${file.basename}`);
+    try {
+      await this.ensureFolder(folderPath);
+      await this.app.fileManager.renameFile(file, normalizePath(`${folderPath}/${file.name}`));
+      return folderPath;
+    } catch (e) {
+      new Notice(`Couldn't convert “${file.basename}” into a folder: ${e.message}`);
+      return null;
     }
-    await this.createTask(folderPath, rawName, null);
+  }
+
+  async addSubtask(node, rawName) {
+    const folderPath = await this.taskFolder(node);
+    if (folderPath) await this.createTask(folderPath, rawName, null);
+  }
+
+  /* ----- drag and drop ----- */
+
+  /** The folder a task sits in (its own folder's parent when it has sub-tasks). */
+  containerOf(node) { return (node.folder ? node.folder.parent : node.file.parent).path; }
+
+  /** True when the task sits directly in the planner folder or in a list (not under another task). */
+  isTopLevel(node) {
+    const c = this.containerOf(node);
+    const root = normalizePath(this.settings.rootFolder);
+    return c === root || c.split('/').slice(0, -1).join('/') === this.listsPath();
+  }
+
+  /** Into a list (or out of a parent task into it). Keeps its date. */
+  async dropOnList(node, listPath) {
+    if (this.containerOf(node) !== listPath) await this.moveTask(node, listPath);
+  }
+
+  /** Onto a day: sets the date; a sub-task dragged out of its parent comes up to the planner folder. */
+  async dropOnDay(node, date) {
+    if (!this.isTopLevel(node)) await this.moveTask(node, normalizePath(this.settings.rootFolder));
+    if (node.date !== date) await this.setDate(node.file, date);
+  }
+
+  /** Into the Inbox: the planner folder, undated, out of any list or parent task. */
+  async dropOnInbox(node) {
+    const root = normalizePath(this.settings.rootFolder);
+    if (this.containerOf(node) !== root) await this.moveTask(node, root);
+    if (node.date) await this.app.fileManager.processFrontMatter(node.file, (fm) => { fm.date = null; });
+  }
+
+  /** Under another task, as its sub-task. */
+  async dropOnTask(node, target) {
+    if (node.file.path === target.file.path) return;
+    if (node.folder && target.file.path.startsWith(`${node.folder.path}/`)) return; // not into its own sub-task
+    const dest = await this.taskFolder(target);
+    if (dest && this.containerOf(node) !== dest) await this.moveTask(node, dest);
   }
 
   async setDone(file, done) {

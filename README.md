@@ -122,3 +122,13 @@ Any `#word` becomes a tag: in a task's name as you type it, in the Shortcut's ti
 - **Settings → Update Docket** fetches the newest release from GitHub and reloads Docket (also in Spotlight: "update").
 - While typing in Docket, the toolbar steps aside and a round button above the keyboard closes it.
 
+## Gestures
+
+- **Swipe sideways on the page** (not on a task) to move between screens: Inbox · Planner · Lists · Tags · Archive.
+- **Long-press a task** (about half a second) to drag it. Whatever it would land on is outlined:
+  - another task: it becomes that task's sub-task;
+  - a list's band: it moves into that list;
+  - a day's band (or today): it gets that date; a sub-task dragged out of its parent comes up to the top;
+  - the Inbox (its list, or the Inbox button): it moves to the Inbox, undated.
+  Holding over a toolbar button for a moment opens that screen, so a task can be carried from Lists to a day, for example.
+
