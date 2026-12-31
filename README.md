@@ -99,3 +99,7 @@ Inbox and lists are in creation order, oldest at the top, newest at the bottom.
 
 Planner, Lists and Archive show each section on its own ground. Future days and lists open and close with a tap on their label (they start closed and show their open-task count); today and the Archive stay open. The grounds: today in the theme's second category colour (late tasks on top), then each following day or list a step lighter, fading toward the page.
 
+## Spotlight
+
+The search button at the end of the toolbar opens Spotlight. Type to find any task: open ones, list items, archived ones, and words inside a task's note. Tap a result to open its note. Under the results, the typed text can be added to the Inbox or to today. Return picks the first row, and the button or × closes it. With nothing typed it shows your newest open tasks.
+

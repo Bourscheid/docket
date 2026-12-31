@@ -1093,7 +1093,7 @@ body.theme-dark .dk-band.is-accent { --dk-light: var(--dk-ink); }
   left: 50%;
   bottom: calc(var(--space-14) + env(safe-area-inset-bottom));
   transform: translateX(-50%);
-  z-index: 5;
+  z-index: 9;                       /* stays above the spotlight */
   display: flex;
   align-items: center;
   gap: var(--space-4);
@@ -1118,6 +1118,106 @@ body.theme-dark .dk-band.is-accent { --dk-light: var(--dk-ink); }
 .dk-tool:not(.is-active):active { background: var(--on-primary-10); }
 .dk-tool.is-active { background: var(--on-primary); color: var(--primary); }  /* Graphite: what is on is turned over */
 @media (prefers-reduced-motion: reduce) { .dk-tool { transition: none; } }
+
+/* ---------- spotlight: search or add, over the whole screen ---------- */
+.dk-spot {
+  position: absolute;
+  inset: 0;
+  z-index: 8;                       /* over the screen and top bar; the toolbar stays on top */
+  display: flex;
+  flex-direction: column;
+  background: var(--primary);
+  color: var(--on-primary);
+  padding: calc(var(--space-14) + env(safe-area-inset-top)) var(--space-24) 0;
+}
+body.docket-focus .docket-overlay .dk-spot { padding-top: calc(var(--space-14) + env(safe-area-inset-top)); }
+.dk-spot-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: var(--size-control);
+  padding-inline: var(--space-14) var(--space-6);
+  border-radius: var(--radius-full);
+  background: var(--on-primary-5);
+  box-shadow: inset 0 0 0 var(--hairline) var(--on-primary-20);
+}
+.dk-spot-bar:focus-within { box-shadow: inset 0 0 0 calc(var(--hairline) * 2) var(--on-primary); }
+.dk-spot-icon { display: flex; color: var(--on-primary-70); }
+.dk-spot-icon svg, .dk-spot-close svg { width: 1.125rem; height: 1.125rem; }
+.docket-root input.dk-spot-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  color: var(--on-primary);
+  font-family: var(--font-ui);
+  font-size: var(--text-field);
+  font-weight: var(--weight-strong);
+}
+.docket-root input.dk-spot-input::placeholder { color: var(--on-primary-60); font-weight: 400; }
+.dk-spot-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--dk-row);
+  height: var(--dk-row);
+  border-radius: var(--radius-full);
+  color: var(--on-primary);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.dk-spot-close:active { background: var(--on-primary-10); }
+.dk-spot-results {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  padding: var(--space-18) 0 calc(var(--size-tool) + var(--space-48) + env(safe-area-inset-bottom));
+}
+.dk-spot-label {
+  margin: var(--space-6) 0 var(--space-4);
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--track-section);
+  text-transform: var(--case-label);
+  color: var(--on-primary-70);
+}
+.dk-spot-group + .dk-spot-group { margin-top: var(--space-18); }
+.dk-spot-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  min-height: var(--dk-row);
+  font-size: var(--text-control);
+  line-height: 1.4;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.dk-spot-row:active { background: var(--on-primary-5); }
+.dk-spot-glyph {
+  flex: 0 0 var(--size-inner);
+  width: var(--size-inner);
+  height: var(--dk-row);
+  margin-inline-start: calc(var(--space-8) * -1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--on-primary);
+}
+.dk-spot-glyph svg { width: 1.125rem; height: 1.125rem; }
+.dk-spot-glyph.is-mark { font-size: 1.05em; }
+.dk-spot-main { flex: 1 1 auto; min-width: 0; padding: var(--space-6) 0; }
+.dk-spot-row.is-action .dk-spot-name { padding: var(--space-6) 0; flex: 1 1 auto; min-width: 0; }
+.dk-spot-name { overflow-wrap: anywhere; font-weight: var(--weight-strong); }
+.dk-spot-row.is-cancelled .dk-spot-name { text-decoration: line-through; color: var(--on-primary-60); }
+.dk-spot-meta { font-size: var(--text-small); letter-spacing: var(--track-label); text-transform: var(--case-label); color: var(--on-primary-70); }
+.dk-spot-snippet { margin-top: var(--space-2); font-size: var(--text-small); color: var(--on-primary-70); overflow-wrap: anywhere; }
 
 /* ---------- note bar: above a task note opened from Docket ---------- */
 .docket-note-bar { display: none; }

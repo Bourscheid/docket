@@ -50,6 +50,8 @@ const GICONS = {
  "inbox": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 13.5 6.6 6.3A2 2 0 0 1 8.5 5h7a2 2 0 0 1 1.9 1.3L20 13.5\"/><path d=\"M4 13.5V17a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3.5h-4.5l-1.2 2h-4.6l-1.2-2Z\"/></svg>"
 };
 Object.assign(GICONS, {
+ "search": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"10.5\" cy=\"10.5\" r=\"6\"/><path d=\"M15 15l5 5\"/></svg>",
+ "close": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg>",
  "sun": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"3.8\"/><path d=\"M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1.1 1.1M17.3 17.3l1.1 1.1M18.4 5.6l-1.1 1.1M6.7 17.3l-1.1 1.1\"/></svg>",
  "plus": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg>",
  "trash": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 7h16M10 7V4.5h4V7M6.5 7l1 13h9l1-13\"/></svg>",
@@ -684,6 +686,7 @@ const TOOLS = [
   { id: 'capture', icon: 'inbox', aria: 'Inbox' },
   { id: 'week', icon: 'calendar', aria: 'Planner' },
   { id: 'lists', icon: 'list', aria: 'Lists' },
+  { id: 'spotlight', icon: 'search', aria: 'Spotlight' },
 ];
 const MODES = ['capture', 'week', 'lists', 'archive'];
 
@@ -732,11 +735,148 @@ class DocketView extends ItemView {
     c.addEventListener('pointerdown', (e) => {
       if (ui.openSwipe && !ui.openSwipe.contains(e.target)) ui.closeSwipe();
     }, true);
-    this.toolEls = ui.toolbar(c, TOOLS, (id) => this.setMode(id));
+    this.toolEls = ui.toolbar(c, TOOLS, (id) => {
+      if (id === 'spotlight') { if (this.spotEl) this.closeSpotlight(); else this.openSpotlight(); return; }
+      this.closeSpotlight();
+      this.setMode(id);
+    });
     this.render();
   }
 
   async onClose() { this.contentEl.empty(); }
+
+  /* ----- spotlight: search every task (lists, archive and note text too), or create what was typed ----- */
+
+  async openSpotlight() {
+    if (this.spotEl) { this.spotInput.focus(); return; }
+    ui.closeSwipe();
+    const root = this.contentEl;
+    const spot = root.createDiv({ cls: 'dk-spot' });
+    this.spotEl = spot;
+    const bar = spot.createDiv({ cls: 'dk-spot-bar' });
+    gIcon(bar.createDiv({ cls: 'dk-spot-icon' }), 'search');
+    const input = bar.createEl('input', { cls: 'dk-spot-input', attr: { type: 'text', placeholder: 'Search or add a task', enterkeyhint: 'go', autocapitalize: 'sentences' } });
+    this.spotInput = input;
+    const close = gIcon(bar.createDiv({ cls: 'dk-spot-close' }), 'close');
+    close.setAttr('role', 'button');
+    close.setAttr('aria-label', 'Close spotlight');
+    close.onclick = () => this.closeSpotlight();
+    const results = spot.createDiv({ cls: 'dk-spot-results' });
+    for (const [id, el] of Object.entries(this.toolEls)) el.toggleClass('is-active', id === 'spotlight');
+
+    // Everything Docket knows about, read once per opening: open tasks, lists, archive, note text.
+    const rootPath = normalizePath(this.plugin.settings.rootFolder);
+    const rootFolder = this.app.vault.getAbstractFileByPath(rootPath);
+    const all = [];
+    const walk = (nodes, archived, trail) => {
+      for (const n of nodes) {
+        all.push({ node: n, archived, trail });
+        walk(n.children, archived, trail.concat(n.name));
+      }
+    };
+    if (rootFolder instanceof TFolder) {
+      const tree = collect(this.app, rootFolder, true, archivePathOf(rootPath));
+      tagLists(tree, `${rootPath}/${LISTS_DIR}/`);
+      walk(tree, false, []);
+    }
+    const arch = archiveNodes(this.app, rootPath);
+    tagLists(arch, `${rootPath}/${LISTS_DIR}/`);
+    walk(arch, true, []);
+    const bodies = new Map();
+    Promise.all(all.map(async (e) => {
+      try {
+        const raw = await this.app.vault.cachedRead(e.node.file);
+        bodies.set(e.node.file.path, raw.replace(/^---\n[\s\S]*?\n---\n?/, '').replace(/^\s*(title|tittle):.*$/im, '').trim());
+      } catch (_) { /* unreadable: names only */ }
+    })).then(() => draw());
+
+    const where = (e) => {
+      const n = e.node;
+      const parts = [];
+      if (e.archived) parts.push(n.cancelled ? 'DROPPED' : 'DONE');
+      if (n.list) parts.push(up(n.list));
+      else if (n.date) parts.push(fmt(n.date, 'DD.MM'));
+      else if (!e.archived && !e.trail.length) parts.push('INBOX'); // a sub-task shows its parent instead
+      if (e.archived) parts.push('ARCHIVE');
+      if (e.trail.length) parts.push(up(e.trail.join(' / ')));
+      return parts.join(' · ');
+    };
+    const draw = () => {
+      results.empty();
+      const q = input.value.trim();
+      const ql = q.toLowerCase();
+      const hits = [];
+      for (const e of all) {
+        const name = e.node.name.toLowerCase();
+        const body = bodies.get(e.node.file.path) || '';
+        let score = -1, snippet = '';
+        if (!q) score = e.archived ? -1 : 0;
+        else if (name.startsWith(ql)) score = 3;
+        else if (name.includes(ql)) score = 2;
+        else {
+          const i = body.toLowerCase().indexOf(ql);
+          if (i >= 0) {
+            score = 1;
+            const a = Math.max(0, i - 24);
+            snippet = `${a ? '…' : ''}${body.slice(a, i + ql.length + 40).replace(/\s+/g, ' ')}${i + ql.length + 40 < body.length ? '…' : ''}`;
+          }
+        }
+        if (score < 0) continue;
+        hits.push({ e, score, snippet });
+      }
+      // Best match first; open before archived; newest first among equals.
+      hits.sort((a, b) => (b.score - a.score) || (a.e.archived - b.e.archived) || (b.e.node.created - a.e.node.created));
+      const shown = q ? hits.slice(0, 50) : hits.filter((h) => !h.e.node.done && !h.e.node.cancelled).slice(0, 12);
+      if (shown.length) {
+        if (!q) results.createDiv({ cls: 'dk-spot-label', text: 'RECENT' });
+        const box = results.createDiv({ cls: 'dk-spot-group' });
+        for (const { e, snippet } of shown) {
+          const n = e.node;
+          const row = box.createDiv({ cls: 'dk-spot-row' });
+          if (n.cancelled) row.addClass('is-cancelled');
+          row.createDiv({ cls: 'dk-spot-glyph is-mark', text: n.cancelled || n.done ? '×' : n.time ? '○' : '•' });
+          const main = row.createDiv({ cls: 'dk-spot-main' });
+          main.createDiv({ cls: 'dk-spot-name', text: n.name });
+          main.createDiv({ cls: 'dk-spot-meta', text: where(e) });
+          if (snippet) main.createDiv({ cls: 'dk-spot-snippet', text: snippet });
+          row.onclick = () => { this.closeSpotlight(); this.plugin.openNote(n.file); };
+        }
+      } else if (q) {
+        results.createDiv({ cls: 'dk-spot-label', text: 'NO TASKS FOUND' });
+      }
+      if (q) {
+        // Then the actions: the typed text as a new task.
+        const acts = results.createDiv({ cls: 'dk-spot-group' });
+        const act = (icon, label, run) => {
+          const row = acts.createDiv({ cls: 'dk-spot-row is-action' });
+          gIcon(row.createDiv({ cls: 'dk-spot-glyph' }), icon);
+          row.createDiv({ cls: 'dk-spot-name', text: label });
+          row.onclick = async () => { await run(); this.closeSpotlight(); };
+        };
+        act('plus', `Add “${q}” to Inbox`, () => this.plugin.createTask(rootPath, q, null, true));
+        act('sun', `Add “${q}” to today`, () => this.plugin.createTask(rootPath, q, todayStr(), true));
+      }
+    };
+    input.addEventListener('input', draw);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); this.closeSpotlight(); }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const first = results.querySelector('.dk-spot-row');
+        if (first) first.click();
+      }
+    });
+    draw();
+    window.setTimeout(() => input.focus(), 30);
+  }
+
+  closeSpotlight() {
+    if (!this.spotEl) return;
+    this.spotEl.remove();
+    this.spotEl = null;
+    this.spotInput = null;
+    if (this.toolEls) for (const [id, el] of Object.entries(this.toolEls)) el.toggleClass('is-active', id === this.mode);
+  }
 
   setMode(mode) {
     this.plugin.updateFocus();
@@ -754,7 +894,7 @@ class DocketView extends ItemView {
     if (!this.scrollEl) return;
     this.plugin.applyTheme();
     this.plugin.updateFocus();
-    for (const [id, el] of Object.entries(this.toolEls)) el.toggleClass('is-active', id === this.mode);
+    for (const [id, el] of Object.entries(this.toolEls)) el.toggleClass('is-active', id === 'spotlight' ? !!this.spotEl : id === this.mode && !this.spotEl);
     this.lastDay = todayStr();
     this.scrollEl.empty();
     this.slots = { days: [] };
