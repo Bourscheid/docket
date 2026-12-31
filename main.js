@@ -61,6 +61,39 @@ Object.assign(GICONS, {
  "minus": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/></svg>",
  "undo": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 5 4 9l4 4\"/><path d=\"M4 9h10a5.5 5.5 0 0 1 0 11h-3\"/></svg>"
 });
+/** Motion is off when the system asks for less of it. */
+function reducedMotion() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+
+/** A light tap on phones, where the app shell offers haptics (Capacitor), else a tiny vibration. */
+function haptic(kind = 'light') {
+  try {
+    const H = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics;
+    if (H && H.impact) { H.impact({ style: kind === 'medium' ? 'MEDIUM' : 'LIGHT' }); return; }
+    if (navigator.vibrate) navigator.vibrate(kind === 'medium' ? 14 : 8);
+  } catch (_) { /* no haptics here */ }
+}
+
+/** Plays a one-off animation class on an element, removed when it ends. */
+function play(el, cls) {
+  if (!el || reducedMotion()) return;
+  el.removeClass(cls);
+  void el.offsetWidth; // restart
+  el.addClass(cls);
+  el.addEventListener('animationend', () => el.removeClass(cls), { once: true });
+}
+
+/** Folds a row away (height and fade), then resolves; at once with reduced motion. */
+function leave(el) {
+  return new Promise((resolve) => {
+    if (!el || reducedMotion()) { resolve(); return; }
+    el.style.height = `${el.offsetHeight}px`;
+    el.addClass('is-leaving');
+    void el.offsetWidth;
+    el.style.height = '0px';
+    window.setTimeout(resolve, 190);
+  });
+}
+
 function gIcon(el, name) { el.innerHTML = GICONS[name] || ''; return el; }
 
 /* Graphite themes: `graphite` plus every ready-made one, each with the side it was drawn for.
@@ -522,6 +555,9 @@ const ui = {
       count = head.createDiv({ cls: 'dk-band-count' });
       head.addEventListener('click', () => {
         const nowOpen = el.classList.contains('is-closed');
+        el.addClass('is-animating'); // clip only while it folds, so sliding rows aren't cut otherwise
+        window.clearTimeout(el.dkAnim);
+        el.dkAnim = window.setTimeout(() => el.removeClass('is-animating'), 240);
         el.toggleClass('is-closed', !nowOpen);
         head.setAttr('aria-expanded', String(nowOpen));
         onToggle(nowOpen);
@@ -533,7 +569,8 @@ const ui = {
       more.setAttr('aria-label', 'List actions');
       more.addEventListener('click', (e) => { e.stopPropagation(); onMenu(e); });
     }
-    const body = el.createDiv({ cls: 'dk-band-body' });
+    const fold = el.createDiv({ cls: 'dk-band-body' });   // grid row that eases between 0fr and 1fr
+    const body = fold.createDiv({ cls: 'dk-band-inner' });
     const list = body.createDiv({ cls: 'dk-list' });
     return { el, body, list, count };
   },
@@ -563,7 +600,13 @@ const ui = {
     if (!ghost) {
       hit.setAttr('role', 'checkbox');
       hit.setAttr('aria-checked', String(state === 'done' || state === 'cancelled'));
-      hit.onclick = onToggle;
+      hit.onclick = (e) => {
+        haptic();
+        const glyph = hit.querySelector('.dk-mark-glyph');
+        if (state === 'open' || state === 'event') glyph.setText('×'); // show the result at once
+        play(hit, 'is-popping');
+        window.setTimeout(() => onToggle(e), reducedMotion() ? 0 : 140);
+      };
     }
     return hit;
   },
@@ -586,7 +629,13 @@ const ui = {
         const el = gIcon(bar.createDiv({ cls: `dk-action${b.tone ? ` is-${b.tone}` : ''}` }), b.icon);
         el.setAttr('role', 'button');
         el.setAttr('aria-label', b.label);
-        el.addEventListener('click', (e) => { e.stopPropagation(); ui.closeSwipe(); b.run(); });
+        el.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          haptic(b.tone === 'danger' ? 'medium' : 'light');
+          ui.closeSwipe();
+          if (b.leaves) await leave(wrap);
+          b.run();
+        });
       }
       sides[side] = btns.length * W;
       bars[side] = bar;
@@ -649,6 +698,7 @@ const ui = {
       if (v > 0 && sides.start && v > sides.start / 2) to = sides.start;
       if (v < 0 && sides.end && -v > sides.end / 2) to = -sides.end;
       set(to, true);
+      if (to && !base) haptic();
       ui.openSwipe = to ? wrap : null;
       row.dkJustSwiped = true; // the click that follows a drag is not a tap
       window.setTimeout(() => { row.dkJustSwiped = false; wrap.removeClass('is-swiping'); }, 50);
@@ -697,6 +747,7 @@ const ui = {
 
   task(parent, node, { depth = 0, meta, age, ghost, onToggle, onOpen, onMenu, swipeStart, swipeEnd, onTag, tagIdx }) {
     const wrap = parent.createDiv({ cls: 'dk-swipe' });
+    if (node.file) wrap.dataset.path = node.file.path;
     const row = wrap.createDiv({ cls: 'dk-task' });
     if (ghost) row.addClass('is-migrated');
     else if (node.cancelled) row.addClass('is-cancelled');
@@ -909,6 +960,7 @@ class DocketView extends ItemView {
     const spot = root.createDiv({ cls: 'dk-spot' });
     this.spotEl = spot;
     root.addClass('has-spot');
+    play(spot, 'is-entering');
     // Top bar: the way into Tags.
     const top = spot.createDiv({ cls: 'dk-spot-top' });
     // Top bar: Tags, Archive, Settings.
@@ -1091,8 +1143,10 @@ class DocketView extends ItemView {
 
   closeSpotlight() {
     if (!this.spotEl) return;
-    this.spotEl.remove();
+    const gone = this.spotEl;
     this.spotEl = null;
+    if (reducedMotion()) gone.remove();
+    else { gone.addClass('is-leaving'); window.setTimeout(() => gone.remove(), 140); }
     this.contentEl.removeClass('has-spot');
     this.spotInput = null;
     this.markTools();
@@ -1114,6 +1168,8 @@ class DocketView extends ItemView {
     if (!this.scrollEl) return;
     this.allTasksCache = allTasks(this.app, this.plugin.settings.rootFolder);
     this.tagIdx = tagIndex(this.allTasksCache);
+    if (this.shownMode && this.shownMode !== this.mode) play(this.scrollEl, 'is-entering'); // a new screen fades in
+    this.shownMode = this.mode;
     this.plugin.applyTheme();
     this.plugin.updateFocus();
     this.markTools();
@@ -1363,6 +1419,10 @@ class DocketView extends ItemView {
         onMenu: (evt) => this.showMenu(evt, node),
       });
     }
+    // Rows that weren't in this list a moment ago slide in.
+    const keys = new Set([...list.querySelectorAll('.dk-swipe')].map((w) => w.dataset.path));
+    if (list.dkKeys) for (const w of list.querySelectorAll('.dk-swipe')) if (!list.dkKeys.has(w.dataset.path)) play(w, 'is-entering');
+    list.dkKeys = keys;
   }
 
   renderNode(list, node, depth, ctxDay, meta, age) {
@@ -1401,9 +1461,9 @@ class DocketView extends ItemView {
       start.push({ icon: 'calendar', label: 'Schedule', run: () => new DateModal(this.app, node.name, null, (v) => plugin.setDate(node.file, v)).open() });
     }
     if (!node.date || node.date > today) {
-      start.push({ icon: 'sun', label: 'Move to today', run: () => plugin.setDate(node.file, today) });
+      start.push({ icon: 'sun', label: 'Move to today', leaves: true, run: () => plugin.setDate(node.file, today) });
     } else {
-      start.push({ icon: 'right', label: 'Migrate to next day', run: () => plugin.setDate(node.file, addDays(today, 1)) });
+      start.push({ icon: 'right', label: 'Migrate to next day', leaves: true, run: () => plugin.setDate(node.file, addDays(today, 1)) });
     }
     start.push({ icon: 'plus', label: 'Add sub-task', run: () => new NameModal(this.app, `Sub-task of “${node.name}”`, (name) => plugin.addSubtask(node, name)).open() });
     return {
