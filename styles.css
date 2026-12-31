@@ -749,7 +749,9 @@
   --dk-indent: 1.625rem;                                                   /* one sub-task level */
   --dk-row: 2rem;
   --dk-paper: var(--primary);   /* the theme's own ground and ink, kept for rows that sit on other grounds */
-  --dk-ink: var(--on-primary);                                                          /* a task row's tap height (32px), as before Graphite */
+  --dk-ink: var(--on-primary);
+  --dk-light: var(--dk-paper);   /* the lighter and the darker of the two, whichever side is showing */
+  --dk-dark: var(--dk-ink);                                                          /* a task row's tap height (32px), as before Graphite */
   --dk-late-1: color-mix(in srgb, var(--warn) 22%, var(--primary));        /* due yesterday */
   --dk-late-2: color-mix(in srgb, var(--danger-ink) 26%, var(--primary));  /* due 2+ days ago */
 }
@@ -1118,6 +1120,55 @@ body.theme-dark .dk-band.is-accent { --dk-light: var(--dk-ink); }
 .dk-tool:not(.is-active):active { background: var(--on-primary-10); }
 .dk-tool.is-active { background: var(--on-primary); color: var(--primary); }  /* Graphite: what is on is turned over */
 @media (prefers-reduced-motion: reduce) { .dk-tool { transition: none; } }
+
+/* ---------- tags ---------- */
+body.theme-dark .docket-root, body.theme-dark .dk-note-bar { --dk-light: var(--dk-ink); --dk-dark: var(--dk-paper); }
+.dk-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  max-width: 100%;
+  padding: 0 var(--space-8);
+  min-height: 1.375rem;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--dk-light) var(--dk-tag-lift, 0%), var(--dk-tag-cat, var(--cat-1)));
+  color: var(--dk-dark);
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.dk-tag:active { filter: brightness(.94); }
+.dk-task-tags { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: var(--space-4) 0 var(--space-2); }
+.dk-cloud { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-top: var(--space-32); }
+.dk-tag.is-big {
+  min-height: var(--size-control);
+  padding: 0 var(--space-14);
+  font-size: var(--text-control);
+}
+.dk-tag-count { font-weight: 400; opacity: .7; }
+.dk-tag.is-quiet {  /* only on finished tasks: an outline in the tag's colour */
+  background: transparent;
+  box-shadow: inset 0 0 0 calc(var(--hairline) * 2) color-mix(in srgb, var(--dk-light) var(--dk-tag-lift, 0%), var(--dk-tag-cat, var(--cat-1)));
+  color: var(--on-primary);
+}
+.dk-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-tool);
+  height: var(--size-tool);
+  margin: calc(var(--space-14) * -1) 0 var(--space-14) calc(var(--space-8) * -1);
+  border-radius: var(--radius-full);
+  background: var(--on-primary-10);
+  box-shadow: inset 0 0 0 var(--hairline) var(--on-primary-20);
+  color: var(--on-primary);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.dk-back svg { width: 1.25rem; height: 1.25rem; }
 
 /* ---------- spotlight: search or add, over the whole screen ---------- */
 .dk-spot {

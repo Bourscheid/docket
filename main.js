@@ -50,6 +50,7 @@ const GICONS = {
  "inbox": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 13.5 6.6 6.3A2 2 0 0 1 8.5 5h7a2 2 0 0 1 1.9 1.3L20 13.5\"/><path d=\"M4 13.5V17a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3.5h-4.5l-1.2 2h-4.6l-1.2-2Z\"/></svg>"
 };
 Object.assign(GICONS, {
+ "hash": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4 8 20M16 4l-2 16M5 9h15M4 15h15"/></svg>',
  "search": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"10.5\" cy=\"10.5\" r=\"6\"/><path d=\"M15 15l5 5\"/></svg>",
  "close": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg>",
  "sun": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"3.8\"/><path d=\"M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1.1 1.1M17.3 17.3l1.1 1.1M18.4 5.6l-1.1 1.1M6.7 17.3l-1.1 1.1\"/></svg>",
@@ -159,6 +160,37 @@ function byTime(items) {
     .map((x) => x.it);
 }
 
+/** #tags in a line of text: letters, digits, _ - / (Obsidian's rule; a tag can't be only digits). */
+const TAG_RE = /(^|[\s(\[,;])#([\p{L}\p{N}_\-/]*[\p{L}_\-/][\p{L}\p{N}_\-/]*)/gu;
+function splitTags(text) {
+  // Tags leading or trailing the name are taken out ("#urgent Fix sink", "Buy milk #errands");
+  // a tag inside the sentence keeps its word ("Call #mum about" → "Call mum about").
+  const tags = [];
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  const tagOf = (w) => { TAG_RE.lastIndex = 0; const m = TAG_RE.exec(w); return m && m.index === 0 && m[0].length === w.length ? m[2] : null; };
+  let a = 0, b = words.length;
+  while (a < b && tagOf(words[a])) tags.push(tagOf(words[a++]));
+  const tail = [];
+  while (b > a && tagOf(words[b - 1])) tail.unshift(tagOf(words[--b]));
+  const mid = words.slice(a, b).map((w) => {
+    const g = tagOf(w);
+    if (g) { tags.push(g); return g; }
+    return w;
+  });
+  tags.push(...tail);
+  return { text: mid.join(' '), tags: [...new Set(tags)] };
+}
+function tagKey(tag) { return String(tag).replace(/^#/, '').toLowerCase(); }
+
+/** A task's tags: its `tags` property and #tags in its note (Obsidian's own parse), one per key. */
+function tagsOf(app, file) {
+  const cache = app.metadataCache.getFileCache(file);
+  const raw = (cache && obsidian.getAllTags ? obsidian.getAllTags(cache) : []) || [];
+  const seen = new Map();
+  for (const t of raw) { const shown = String(t).replace(/^#/, ''); const k = tagKey(shown); if (k && !seen.has(k)) seen.set(k, shown); }
+  return [...seen.entries()].map(([key, label]) => ({ key, label }));
+}
+
 function sanitizeName(name) {
   return String(name || '')
     .replace(/[\\/:*?"<>|#^[\]]/g, ' ')
@@ -202,6 +234,7 @@ function makeNode(app, file, folder, children) {
     archived: normDate(fm.archived), // day it went to the archive (done, won't do or deleted)
     from: typeof fm.archivedFrom === 'string' ? fm.archivedFrom : null, // folder it came from
     created: (file.stat && file.stat.ctime) || 0,
+    tags: tagsOf(app, file),
     // Anything in the note besides its frontmatter counts as notes.
     hasNotes: !!(cache && cache.sections && cache.sections.some((s) => s.type !== 'yaml')),
   };
@@ -238,6 +271,52 @@ function attachArchived(nodes, archived, basePath, today) {
     else if (a.from === basePath || a.from.split('/').slice(0, -1).join('/') === `${basePath}/${LISTS_DIR}`) nodes.push(a);
   }
   return nodes;
+}
+
+/** Every task under the planner folder: open ones (lists included) and archived ones, with the trail of parents. */
+function allTasks(app, rootPath) {
+  rootPath = normalizePath(rootPath);
+  const out = [];
+  const walk = (nodes, archived, trail) => {
+    for (const n of nodes) { out.push({ node: n, archived, trail }); walk(n.children, archived, trail.concat(n.name)); }
+  };
+  const root = app.vault.getAbstractFileByPath(rootPath);
+  if (root instanceof TFolder) {
+    const tree = collect(app, root, true, archivePathOf(rootPath));
+    tagLists(tree, `${rootPath}/${LISTS_DIR}/`);
+    walk(tree, false, []);
+  }
+  const arch = archiveNodes(app, rootPath);
+  tagLists(arch, `${rootPath}/${LISTS_DIR}/`);
+  walk(arch, true, []);
+  return out;
+}
+
+/** Where a task lives, for search and tag results: DONE/DROPPED, list, date or INBOX, parent, ARCHIVE. */
+function whereOf(e) {
+  const n = e.node;
+  const parts = [];
+  if (e.archived) parts.push(n.cancelled ? 'DROPPED' : 'DONE');
+  if (n.list) parts.push(up(n.list));
+  else if (n.date) parts.push(fmt(n.date, 'DD.MM'));
+  else if (!e.archived && !e.trail.length) parts.push('INBOX'); // a sub-task shows its parent instead
+  if (e.archived) parts.push('ARCHIVE');
+  if (e.trail.length) parts.push(up(e.trail.join(' / ')));
+  return parts.join(' · ');
+}
+
+/** Every tag in use, alphabetical, with how many tasks carry it and its place in the colour order. */
+function tagIndex(tasks) {
+  const map = new Map();
+  for (const e of tasks) for (const g of e.node.tags) {
+    if (!map.has(g.key)) map.set(g.key, { key: g.key, label: g.label, count: 0, open: 0 });
+    const m = map.get(g.key);
+    m.count += 1;
+    if (!e.archived && !e.node.done && !e.node.cancelled) m.open += 1;
+  }
+  const list = [...map.values()].sort((a, b) => a.key.localeCompare(b.key));
+  list.forEach((m, i) => { m.index = i; });
+  return { list, byKey: map };
 }
 
 function byCreation(a, b) { return (a.created - b.created) || a.name.localeCompare(b.name); }
@@ -584,7 +663,25 @@ const ui = {
     ui.openSwipe = null;
   },
 
-  task(parent, node, { depth = 0, meta, age, ghost, onToggle, onOpen, onMenu, swipeStart, swipeEnd }) {
+  /**
+   * A tag pill in a category colour. Tags past the sixth reuse the six colours in lighter shades.
+   * Ink is the darker of the theme's two colours, readable on every shade.
+   */
+  tagPill(parent, tag, index, onTap, opts = {}) {
+    const LIFTS = [0, 45, 70, 22, 58, 82];
+    const i = Math.max(0, index || 0);
+    const pill = parent.createSpan({ cls: `dk-tag${opts.big ? ' is-big' : ''}`, text: `#${tag.label}` });
+    pill.style.setProperty('--dk-tag-cat', `var(--cat-${(i % 6) + 1})`);
+    pill.style.setProperty('--dk-tag-lift', `${LIFTS[Math.floor(i / 6) % LIFTS.length]}%`);
+    if (opts.count != null) pill.createSpan({ cls: 'dk-tag-count', text: String(opts.count) });
+    if (onTap) {
+      pill.setAttr('role', 'button');
+      pill.addEventListener('click', (e) => { e.stopPropagation(); onTap(tag.key); });
+    }
+    return pill;
+  },
+
+  task(parent, node, { depth = 0, meta, age, ghost, onToggle, onOpen, onMenu, swipeStart, swipeEnd, onTag, tagIdx }) {
     const wrap = parent.createDiv({ cls: 'dk-swipe' });
     const row = wrap.createDiv({ cls: 'dk-task' });
     if (ghost) row.addClass('is-migrated');
@@ -598,6 +695,13 @@ const ui = {
     if (node.time && !ghost) title.createSpan({ cls: 'dk-time', text: node.time });
     title.createSpan({ text: node.name });
     if (node.hasNotes) title.createSpan({ cls: 'dk-notes', text: '≡', attr: { 'aria-label': 'Has notes' } });
+    if (node.tags && node.tags.length) {
+      const tags = main.createDiv({ cls: 'dk-task-tags' });
+      for (const g of node.tags) {
+        const m = tagIdx && tagIdx.byKey.get(g.key);
+        ui.tagPill(tags, g, m ? m.index : 0, onTag);
+      }
+    }
     if (meta) main.createDiv({ cls: 'dk-meta', text: meta });
     main.onclick = onOpen;
     const more = gIcon(row.createDiv({ cls: 'dk-more' }), 'more');
@@ -686,9 +790,10 @@ const TOOLS = [
   { id: 'capture', icon: 'inbox', aria: 'Inbox' },
   { id: 'week', icon: 'calendar', aria: 'Planner' },
   { id: 'lists', icon: 'list', aria: 'Lists' },
+  { id: 'tags', icon: 'hash', aria: 'Tags' },
   { id: 'spotlight', icon: 'search', aria: 'Spotlight' },
 ];
-const MODES = ['capture', 'week', 'lists', 'archive'];
+const MODES = ['capture', 'week', 'lists', 'archive', 'tags', 'tag'];
 
 const up = (s) => String(s).toUpperCase();
 
@@ -715,10 +820,12 @@ class DocketView extends ItemView {
   getDisplayText() { return 'Docket'; }
   getIcon() { return 'calendar-days'; }
 
-  getState() { return { mode: this.mode }; }
+  getState() { return { mode: this.mode, tag: this.tagKey || null }; }
 
   async setState(state, result) {
     if (state && MODES.includes(state.mode)) this.mode = state.mode;
+    if (state && state.tag) this.tagKey = state.tag;
+    if (this.mode === 'tag' && !this.tagKey) this.mode = 'tags';
     if (this.scrollEl) this.render();
     return super.setState(state, result);
   }
@@ -766,22 +873,7 @@ class DocketView extends ItemView {
 
     // Everything Docket knows about, read once per opening: open tasks, lists, archive, note text.
     const rootPath = normalizePath(this.plugin.settings.rootFolder);
-    const rootFolder = this.app.vault.getAbstractFileByPath(rootPath);
-    const all = [];
-    const walk = (nodes, archived, trail) => {
-      for (const n of nodes) {
-        all.push({ node: n, archived, trail });
-        walk(n.children, archived, trail.concat(n.name));
-      }
-    };
-    if (rootFolder instanceof TFolder) {
-      const tree = collect(this.app, rootFolder, true, archivePathOf(rootPath));
-      tagLists(tree, `${rootPath}/${LISTS_DIR}/`);
-      walk(tree, false, []);
-    }
-    const arch = archiveNodes(this.app, rootPath);
-    tagLists(arch, `${rootPath}/${LISTS_DIR}/`);
-    walk(arch, true, []);
+    const all = allTasks(this.app, rootPath);
     const bodies = new Map();
     Promise.all(all.map(async (e) => {
       try {
@@ -790,17 +882,7 @@ class DocketView extends ItemView {
       } catch (_) { /* unreadable: names only */ }
     })).then(() => draw());
 
-    const where = (e) => {
-      const n = e.node;
-      const parts = [];
-      if (e.archived) parts.push(n.cancelled ? 'DROPPED' : 'DONE');
-      if (n.list) parts.push(up(n.list));
-      else if (n.date) parts.push(fmt(n.date, 'DD.MM'));
-      else if (!e.archived && !e.trail.length) parts.push('INBOX'); // a sub-task shows its parent instead
-      if (e.archived) parts.push('ARCHIVE');
-      if (e.trail.length) parts.push(up(e.trail.join(' / ')));
-      return parts.join(' · ');
-    };
+    const where = whereOf;
     const draw = () => {
       results.empty();
       const q = input.value.trim();
@@ -875,7 +957,7 @@ class DocketView extends ItemView {
     this.spotEl.remove();
     this.spotEl = null;
     this.spotInput = null;
-    if (this.toolEls) for (const [id, el] of Object.entries(this.toolEls)) el.toggleClass('is-active', id === this.mode);
+    if (this.toolEls) for (const [id, el] of Object.entries(this.toolEls)) el.toggleClass('is-active', id === this.mode || (id === 'tags' && this.mode === 'tag'));
   }
 
   setMode(mode) {
@@ -892,15 +974,19 @@ class DocketView extends ItemView {
   /** Full rebuild of the screen's structure (inputs included). */
   render() {
     if (!this.scrollEl) return;
+    this.allTasksCache = allTasks(this.app, this.plugin.settings.rootFolder);
+    this.tagIdx = tagIndex(this.allTasksCache);
     this.plugin.applyTheme();
     this.plugin.updateFocus();
-    for (const [id, el] of Object.entries(this.toolEls)) el.toggleClass('is-active', id === 'spotlight' ? !!this.spotEl : id === this.mode && !this.spotEl);
+    for (const [id, el] of Object.entries(this.toolEls)) el.toggleClass('is-active', id === 'spotlight' ? !!this.spotEl : !this.spotEl && (id === this.mode || (id === 'tags' && this.mode === 'tag')));
     this.lastDay = todayStr();
     this.scrollEl.empty();
     this.slots = { days: [] };
     if (this.mode === 'capture') this.renderCapture();
     else if (this.mode === 'lists') this.renderLists();
     else if (this.mode === 'archive') this.renderArchive();
+    else if (this.mode === 'tags') this.renderTags();
+    else if (this.mode === 'tag') this.renderTag();
     else this.renderWeek();
     this.refresh();
   }
@@ -972,6 +1058,60 @@ class DocketView extends ItemView {
     ui.addRow(after, { glyph: '+', label: 'New list', onSubmit: (v) => plugin.createList(v) });
   }
 
+  /** Tags: every #tag in use, as a cloud of pills. */
+  renderTags() {
+    const el = this.scrollEl;
+    ui.header(el, { title: 'TAGS' });
+    this.slots.tags = el.createDiv({ cls: 'dk-cloud' });
+  }
+
+  fillTags(box) {
+    box.empty();
+    const idx = this.tagIdx;
+    if (!idx.list.length) {
+      box.createDiv({ cls: 'dk-empty', text: 'NO TAGS YET. WRITE #WORDS IN A TASK OR ITS NOTE.' });
+      return;
+    }
+    for (const m of idx.list) {
+      const pill = ui.tagPill(box, m, m.index, (key) => this.openTag(key), { big: true, count: m.count });
+      if (!m.open) pill.addClass('is-quiet'); // only on finished tasks
+    }
+  }
+
+  /** One tag: its open tasks, then its finished ones. */
+  openTag(key) {
+    ui.closeSwipe();
+    this.tagKey = key;
+    this.closeSpotlight();
+    if (this.mode === 'tag') { this.render(); this.screenEl.scrollTop = 0; } else this.setMode('tag');
+  }
+
+  renderTag() {
+    const el = this.scrollEl;
+    const m = this.tagIdx.byKey.get(this.tagKey);
+    const back = gIcon(el.createDiv({ cls: 'dk-back' }), 'back');
+    back.setAttr('role', 'button');
+    back.setAttr('aria-label', 'All tags');
+    back.onclick = () => this.setMode('tags');
+    ui.header(el, { title: `#${up(m ? m.label : this.tagKey)}`, sub: m ? `${m.count} TASK${m.count === 1 ? '' : 'S'}` : '' });
+    this.slots.tagOpen = ui.section(el, null);
+    this.slots.tagDone = ui.section(el, 'DONE');
+  }
+
+  fillTag() {
+    const s = this.slots;
+    const tasks = this.allTasksCache.filter((e) => e.node.tags.some((g) => g.key === this.tagKey));
+    const finished = (e) => e.archived || e.node.done || e.node.cancelled;
+    const open = tasks.filter((e) => !finished(e)).sort((a, b) => byCreation(a.node, b.node));
+    const done = tasks.filter(finished).sort((a, b) => (b.node.archived || '').localeCompare(a.node.archived || ''));
+    s.tagOpen.list.empty();
+    s.tagDone.list.empty();
+    for (const e of open) this.renderNode(s.tagOpen.list, { ...e.node, children: [] }, 0, null, whereOf(e));
+    for (const e of done) this.renderNode(s.tagDone.list, { ...e.node, children: [] }, 0, null, whereOf(e));
+    if (!open.length) s.tagOpen.list.createDiv({ cls: 'dk-empty', text: 'NO OPEN TASKS' });
+    s.tagDone.el.toggleClass('is-hidden', !done.length);
+  }
+
   /** Archive: every finished task, grouped by where it came from (Inbox, Schedule, each list). */
   renderArchive() {
     const el = this.scrollEl;
@@ -1023,6 +1163,10 @@ class DocketView extends ItemView {
     const s = this.slots;
     if (!s) return;
     const today = this.lastDay;
+    this.allTasksCache = allTasks(this.app, this.plugin.settings.rootFolder);
+    this.tagIdx = tagIndex(this.allTasksCache);
+    if (s.tags) { this.fillTags(s.tags); return; }
+    if (s.tagOpen) { this.fillTag(); return; }
     if (s.archive) { this.fillArchive(s.archive); return; }
     const tree = buildTree(this.app, this.plugin.settings.rootFolder, today);
 
@@ -1093,6 +1237,8 @@ class DocketView extends ItemView {
       onToggle: () => (node.archived ? plugin.restoreTask(node) : plugin.archiveTask(node, 'done')),
       onOpen: () => plugin.openNote(node.file),
       onMenu: (evt) => this.showMenu(evt, node),
+      onTag: (key) => this.openTag(key),
+      tagIdx: this.tagIdx,
       ...this.swipesFor(node),
     });
     for (const child of node.children) this.renderNode(list, child, depth + 1, ctxDay, '');
@@ -1544,7 +1690,14 @@ class DocketPlugin extends Plugin {
       const parsed = parseTitledNote(raw);
       if (!parsed) return;
       await this.app.vault.modify(file, parsed.text);
-      const name = sanitizeName(parsed.title);
+      const split = splitTags(parsed.title);
+      if (split.tags.length) {
+        await this.app.fileManager.processFrontMatter(file, (fm) => {
+          const have = Array.isArray(fm.tags) ? fm.tags : fm.tags ? [fm.tags] : [];
+          fm.tags = [...new Set([...have, ...split.tags])];
+        });
+      }
+      const name = sanitizeName(split.text || split.tags.join(' '));
       const folder = file.parent ? file.parent.path : this.settings.rootFolder;
       if (file.basename !== name) {
         const base = this.uniqueBase(folder, name);
@@ -1577,6 +1730,8 @@ class DocketPlugin extends Plugin {
   async createTask(folderPath, rawName, date, parseTime) {
     let time = null;
     if (parseTime) ({ time, name: rawName } = splitTime(rawName));
+    const split = splitTags(rawName); // "Buy milk #errands" → name "Buy milk", tags [errands]
+    rawName = split.text || split.tags.join(' '); // a name that is only a tag keeps the tag's word
     const name = sanitizeName(rawName);
     if (!name) return null;
     const folder = await this.ensureFolder(folderPath);
@@ -1584,7 +1739,8 @@ class DocketPlugin extends Plugin {
     const path = normalizePath(`${folder}/${base}.md`);
     try {
       const timeLine = time ? `time: "${time}"\n` : '';
-      return await this.app.vault.create(path, `---\ndate:${date ? ` ${date}` : ''}\n${timeLine}done: false\n---\n`);
+      const tagLines = split.tags.length ? `tags:\n${split.tags.map((g) => `  - ${g}`).join('\n')}\n` : '';
+      return await this.app.vault.create(path, `---\ndate:${date ? ` ${date}` : ''}\n${timeLine}${tagLines}done: false\n---\n`);
     } catch (e) {
       new Notice(`Couldn't create “${base}”: ${e.message}`);
       return null;
