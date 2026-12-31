@@ -857,15 +857,27 @@ class DocketView extends ItemView {
     // Keyboard: while a Docket field has focus, the root gets `is-typing` and `--dk-kb`, the keyboard's
     // height over the layout (0 when the web view itself shrinks to make room).
     ui.kbHide(c.createDiv({ cls: 'dk-kb-float' }));
+    // The height comes from whichever source reports it: the app shell's keyboard events (Obsidian's
+    // iOS app sends keyboardWillShow / keyboardDidShow with keyboardHeight), the visual viewport, or a
+    // --keyboard-height variable. If none does, the root gets `is-kb-unknown` and the search bar moves
+    // to the top while typing, so it can't hide behind the keyboard.
     const vv = window.visualViewport;
+    let shellKb = 0;
     const track = () => {
       const a = document.activeElement;
       const typing = !!a && c.contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName);
-      const kb = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
+      const fromViewport = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
+      const fromVar = parseFloat(getComputedStyle(document.body).getPropertyValue('--keyboard-height')) || 0;
+      const kb = Math.max(shellKb, fromViewport, fromVar);
       c.toggleClass('is-typing', typing);
+      c.toggleClass('is-kb-unknown', typing && !kb && document.body.classList.contains('is-mobile'));
       c.style.setProperty('--dk-kb', `${typing ? kb : 0}px`);
     };
-    this.registerDomEvent(c, 'focusin', () => window.setTimeout(track, 0));
+    const shellShow = (e) => { shellKb = Number(e && (e.keyboardHeight || (e.detail && e.detail.keyboardHeight))) || shellKb; track(); };
+    const shellHide = () => { shellKb = 0; track(); };
+    for (const ev of ['keyboardWillShow', 'keyboardDidShow', 'native.keyboardshow']) this.registerDomEvent(window, ev, shellShow);
+    for (const ev of ['keyboardWillHide', 'keyboardDidHide', 'native.keyboardhide']) this.registerDomEvent(window, ev, shellHide);
+    this.registerDomEvent(c, 'focusin', () => { window.setTimeout(track, 0); window.setTimeout(track, 350); });
     this.registerDomEvent(c, 'focusout', () => window.setTimeout(track, 0));
     if (vv) { this.registerDomEvent(vv, 'resize', track); this.registerDomEvent(vv, 'scroll', track); }
     this.toolEls = ui.toolbar(c, TOOLS, (id) => {
