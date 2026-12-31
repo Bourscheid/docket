@@ -595,9 +595,10 @@ const ui = {
     const track = document.createElement('div');
     track.className = 'dk-track';
     wrap.insertBefore(track, row);
-    if (bars.start) { bars.start.style.marginInlineStart = `-${sides.start}px`; track.appendChild(bars.start); }
+    // Width and margin set together, so a bar takes exactly no room until the line slides.
+    if (bars.start) { Object.assign(bars.start.style, { width: `${sides.start}px`, marginInlineStart: `-${sides.start}px` }); track.appendChild(bars.start); }
     track.appendChild(row);
-    if (bars.end) { bars.end.style.marginInlineEnd = `-${sides.end}px`; track.appendChild(bars.end); }
+    if (bars.end) { Object.assign(bars.end.style, { width: `${sides.end}px`, marginInlineEnd: `-${sides.end}px` }); track.appendChild(bars.end); }
     let x0 = 0, y0 = 0, base = 0, dx = 0, dragging = false, decided = false, id = null;
     const set = (v, anim) => {
       const tr = anim ? 'transform .2s cubic-bezier(.2,.8,.2,1)' : 'none';

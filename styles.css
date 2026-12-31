@@ -922,6 +922,8 @@
 @media (prefers-reduced-motion: reduce) { .dk-action { transition: none; transform: none; } }
 .dk-action {
   flex: 0 0 44px;
+  width: 44px;                      /* explicit: iOS Safari sizes the bar from its items' widths, not their flex basis */
+  min-width: 44px;
   height: 100%;
   display: flex;
   align-items: center;
